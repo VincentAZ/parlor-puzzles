@@ -20,10 +20,9 @@ import kotlinx.coroutines.sync.withLock
 data class PlayState(
     val attempt: Attempt? = null,
     val busy: Boolean = false,
+    val landingBoard: BoardState? = null,
     val paused: Boolean = false,
     val error: Boolean = false,
-    val hint: Hint? = null,
-    val noHints: Boolean = false,
     val unavailable: Boolean = false,
     val checkingAccess: Boolean = false,
 )
@@ -47,6 +46,7 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
     private var pendingMs = 0L
     private var inputGeneration = 0L
     private var attemptObserver: Job? = null
+    private var leaveJob: Job? = null
 
     init {
         open()
@@ -72,7 +72,7 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
         if (foreground) repository.retainActiveDaily(attempt.id, attempt.challengeDate)
         captureTime()
         pendingMs = 0
-        mutable.update { it.copy(attempt = attempt, hint = null, error = false, unavailable = false) }
+        mutable.update { it.copy(attempt = attempt, error = false, unavailable = false) }
         attemptObserver?.cancel()
         attemptObserver = viewModelScope.launch {
             repository.observeAttempt(attempt.id).filterNotNull().catch { failure ->
@@ -136,7 +136,7 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
 
     private fun perform(blockInput: Boolean = true, requiresAccess: Boolean = true, change: suspend (Attempt, Long) -> Attempt?) {
         val generation = inputGeneration
-        if (requiresAccess && !acceptsInput()) return
+        if (requiresAccess && (!acceptsInput() || leaveJob?.isActive == true)) return
         viewModelScope.launch {
             mutex.withLock {
                 val attempt = mutable.value.attempt ?: return@withLock
@@ -150,7 +150,7 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
                     if (saved != null) mutable.update { it.copy(attempt = saved) }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { mutable.update { it.copy(error = true) } }
-                finally { if (blockInput) mutable.update { it.copy(busy = false) } }
+                finally { if (blockInput) mutable.update { it.copy(busy = false, landingBoard = null) } }
             }
         }
     }
@@ -159,18 +159,15 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
 
     // Timer checkpoints serialize with moves but never disable/cancel an in-flight touch.
     fun checkpoint() = perform(blockInput = false, requiresAccess = false) { a, elapsed -> repository.checkpoint(level, a.id, elapsed) }
-    fun leave(onSaved: () -> Unit) = savePaused(false, onSaved)
-    fun prepareReward(onSaved: () -> Unit) {
-        if (acceptsInput()) savePaused(true, onSaved)
-    }
-    private fun savePaused(requireUnfinished: Boolean, onSaved: () -> Unit) {
-        pause(true)
-        viewModelScope.launch {
+    fun leave(onSaved: () -> Unit) {
+        if (leaveJob?.isActive == true) return
+        leaveJob = viewModelScope.launch {
             mutex.withLock {
+                // Finish moves accepted before Back, then stop the clock and save once.
+                captureTime()
+                inputGeneration++
+                mutable.update { it.copy(paused = true) }
                 val attempt = mutable.value.attempt
-                if (requireUnfinished && (attempt == null || attempt.completed || mutable.value.unavailable)) {
-                    pause(false); return@withLock
-                }
                 try {
                     if (attempt != null && !attempt.completed) repository.checkpoint(level, attempt.id, pendingMs)
                     pendingMs = 0
@@ -181,9 +178,12 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
         }
     }
     fun move(move: Move) {
-        if (!acceptsInput()) return
-        mutable.update { it.copy(hint = null) }
-        perform { a, elapsed -> repository.move(level, a.id, move, elapsed) }
+        perform { a, elapsed ->
+            // Let the piece settle while storage commits. Scores and history use the saved attempt.
+            val landing = engineFor(level.puzzle).apply(a.board, move)
+            mutable.update { it.copy(landingBoard = landing) }
+            repository.move(level, a.id, move, elapsed)
+        }
     }
     fun undo() { perform { a, elapsed -> repository.undo(level, a.id, elapsed) } }
     fun redo() { perform { a, elapsed -> repository.redo(level, a.id, elapsed) } }
@@ -247,32 +247,14 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
         }
     }
 
-    fun hint() {
-        if (mutable.value.busy) return
-        perform { a, elapsed ->
-            val hint = withContext(Dispatchers.Default) { hintFor(level, a) }
-            if (hint == Hint.Unavailable) {
-                mutable.update { it.copy(hint = hint) }
-                repository.checkpoint(level, a.id, elapsed)
-            } else {
-                val saved = repository.useHint(level, a.id, elapsed)
-                if (saved != null) mutable.update { it.copy(hint = hint, noHints = false) }
-                else {
-                    mutable.update { it.copy(noHints = true) }
-                    repository.checkpoint(level, a.id, elapsed)
-                }
-                saved
-            }
-        }
-    }
-
     fun restart(): Job {
+        val requestedId = mutable.value.attempt?.id
         val generation = inputGeneration
         return viewModelScope.launch {
             mutex.withLock {
-                // Restart is also an explicit action in the paused confirmation dialog.
-                if (!foreground || generation != inputGeneration || mutable.value.unavailable || mutable.value.checkingAccess) return@withLock
+                if (generation != inputGeneration || !acceptsInput()) return@withLock
                 val attempt = mutable.value.attempt ?: return@withLock
+                if (attempt.id != requestedId || leaveJob?.isActive == true) return@withLock
                 mutable.update { it.copy(busy = true, error = false) }
                 try {
                     captureTime()
@@ -282,7 +264,8 @@ class PlayViewModel(val level: LevelDefinition, private val repository: Progress
                         pendingMs -= elapsed
                     }
                     bind(repository.restart(level, attempt.id))
-                    mutable.update { it.copy(paused = false, noHints = false) }
+                    inputGeneration++
+                    mutable.update { it.copy(paused = false) }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: AccessDenied) { mutable.update { it.copy(unavailable = true) } }
                 catch (_: DailyUnavailable) { mutable.update { it.copy(unavailable = true) } }

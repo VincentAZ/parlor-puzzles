@@ -6,7 +6,7 @@ TWELVE COLLECTIONS
 Explore Traffic Jam, Tower of Hanoi, Sliding Tiles, Block Escape, Box Pusher, Switch Grid, Peg Solitaire, Queens, Knight's Tour, Water Jugs, River Crossings and Pancake Flip. The first release includes 12 Traffic Jam puzzles and four puzzles in each other collection, spanning four difficulty tiers.
 
 HELP WHEN YOU WANT IT
-Learn with tutorials, undo your moves, ask for unlimited hints and watch solution demonstrations. Hints affect scoring, but never require a purchase or an ad.
+Learn with tutorials, undo your moves and watch solution demonstrations.
 
 A DAILY REASON TO RETURN
 Play the Daily Challenge and retry for your best score as often as you like. Recent challenges remain available in your 30-day history.

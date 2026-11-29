@@ -106,7 +106,7 @@ class PhotoPickerTest {
             }
             compose.setContent { if (visible) ParlorTheme {
                 vm = viewModel(factory = PlayViewModel.factory(level, repo))
-                PlayScreen(vm, PlayerSettings(sfxVolume = 0f), 3, false, app.feedback, {}, null, pro = true)
+                PlayScreen(vm, PlayerSettings(sfxVolume = 0f), false, app.feedback, {}, null, pro = true)
             } }
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("photo-choose").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("photo-choose").performScrollTo().performClick()

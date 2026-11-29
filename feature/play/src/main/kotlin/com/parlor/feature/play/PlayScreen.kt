@@ -26,13 +26,13 @@ import kotlinx.coroutines.delay
 import com.parlor.core.design.rememberDisplayFormats
 
 @Composable
-fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, previouslyCompleted: Boolean,
+fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, previouslyCompleted: Boolean,
                feedback: Feedback, onLeave: () -> Unit, onNext: (() -> Unit)?, pro: Boolean = true,
                onDemonstrate: (() -> Unit)? = null,
                banner: @Composable () -> Unit = {}, externalPause: Boolean = false,
                onLevelStarted: (String) -> Unit = {}, onCompleted: () -> Unit = {},
                onResultsLeave: (Attempt, () -> Unit) -> Unit = { _, navigate -> navigate() },
-               onRewardHints: (() -> Unit)? = null, onPhotoPro: (() -> Unit)? = null,
+               onPhotoPro: (() -> Unit)? = null,
                onResultsBack: () -> Unit = onLeave) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val photoEdit by viewModel.photoEdit.collectAsStateWithLifecycle()
@@ -45,14 +45,14 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val view = LocalView.current
-    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    val reducedMotion = settings.reduceMotion || !foreground || state.paused || externalPause || dialog != null || photoEdit.pausesPlay
+    var pauseOpen by rememberSaveable { mutableStateOf(false) }
+    val reducedMotion = settings.reduceMotion || !foreground || state.paused || externalPause || pauseOpen || photoEdit.pausesPlay
     val presentation = completionPresentation(attempt?.id, attempt?.completed == true, reducedMotion, loaded = attempt != null)
     val showResults = presentation.resultsVisible
     var completionAnnounced by rememberSaveable(attempt?.id) { mutableStateOf(false) }
     var celebration by remember(attempt?.id) { mutableStateOf(false) }
     LaunchedEffect(reducedMotion) { if (reducedMotion) celebration = false }
-    val currentDialog by rememberUpdatedState(dialog)
+    val currentPauseOpen by rememberUpdatedState(pauseOpen)
     val currentExternalPause by rememberUpdatedState(externalPause || photoEdit.pausesPlay)
     LaunchedEffect(attempt?.id, attempt?.completed, showResults) {
         attempt?.let {
@@ -63,7 +63,7 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> { foreground = true; viewModel.lifecycle(true); viewModel.pause(currentDialog != null || currentExternalPause) }
+                Lifecycle.Event.ON_RESUME -> { foreground = true; viewModel.lifecycle(true); viewModel.pause(currentPauseOpen || currentExternalPause) }
                 Lifecycle.Event.ON_PAUSE -> { foreground = false; viewModel.lifecycle(false) }
                 else -> Unit
             }
@@ -74,11 +74,10 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
         onDispose { viewModel.lifecycle(false); lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // A fast photo write can start and finish between frames; its revision still releases its pause.
-    LaunchedEffect(dialog, externalPause, photoEdit.revision) { viewModel.pause(dialog != null || externalPause || photoEdit.pausesPlay) }
+    LaunchedEffect(pauseOpen, externalPause, photoEdit.revision) { viewModel.pause(pauseOpen || externalPause || photoEdit.pausesPlay) }
     fun back() {
         if (state.unavailable) onLeave()
         else if (attempt?.completed == true) onResultsLeave(attempt, onResultsBack)
-        else if (attempt != null && attempt.history.isNotEmpty() && !attempt.completed) dialog = "leave"
         else viewModel.leave(onLeave)
     }
     BackHandler { back() }
@@ -95,7 +94,7 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
         FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { back() }) { Text(stringResource(R.string.play_back)) }
             Text(puzzleTitle(puzzle), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { dialog = "pause" }, enabled = attempt?.completed == false) { Text(stringResource(R.string.play_pause)) }
+            TextButton(onClick = { pauseOpen = true }, enabled = attempt?.completed == false) { Text(stringResource(R.string.play_pause)) }
         }
     }
     val information: @Composable ColumnScope.() -> Unit = {
@@ -112,7 +111,6 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
                     if(puzzle==Puzzle.KNIGHTS_TOUR) Text(stringResource(R.string.play_backtracks,attempt.backtracks))
                     if (puzzle == Puzzle.BOX_PUSHER) Text(pluralStringResource(R.plurals.play_walking_count, attempt.walkingSteps, attempt.walkingSteps))
                     if (previouslyCompleted) Text(parCount(viewModel.level))
-                    Text(stringResource(R.string.play_unlimited_hints))
                     if (settings.showTimer) Text(stringResource(R.string.play_time_count, attempt.activeTimeMs / 60_000, attempt.activeTimeMs / 1000 % 60))
                 }
             }
@@ -120,13 +118,13 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
     }
     val board: (@Composable () -> Unit)? = if (attempt != null && !showResults && !state.unavailable) {
         {
-            val actualBoard = attempt.board
+            val actualBoard = state.landingBoard ?: attempt.board
             val displayBoard = if (actualBoard is TilesBoard && attempt.photoId != null && photo.bitmap == null)
                 actualBoard.copy(art = TileArt.NUMBERS) else actualBoard
-            key(attempt.id) { PuzzleBoard(displayBoard, attempt.viewport, !attempt.completed && dialog == null && !externalPause && !photoEdit.pausesPlay && !state.paused && !state.checkingAccess,
+            key(attempt.id) { PuzzleBoard(displayBoard, attempt.viewport, !attempt.completed && !pauseOpen && !externalPause && !photoEdit.pausesPlay && !state.paused && !state.checkingAccess,
                 onViewport = { viewport -> feedback.play(Cue.PICKUP, settings, view, puzzle); viewModel.viewport(viewport) },
                 onMove = { move ->
-                    val legal = engineFor(puzzle).apply(attempt.board, move) != null
+                    val legal = engineFor(puzzle).apply(actualBoard, move) != null
                     feedback.play(if (legal) moveCue(move) else Cue.ILLEGAL, settings, view, puzzle)
                     if (!legal) illegalCount++
                     viewModel.move(move)
@@ -181,15 +179,6 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     OutlinedButton(onClick = { feedback.play(Cue.UNDO, settings, view, puzzle); viewModel.undo() }, enabled = !state.busy && attempt.history.isNotEmpty()) { Text(stringResource(R.string.play_undo)) }
                     OutlinedButton(onClick = { feedback.play(Cue.PLACE, settings, view, puzzle); viewModel.redo() }, enabled = !state.busy && attempt.redo.isNotEmpty()) { Text(stringResource(R.string.play_redo)) }
-                    Button(onClick = { feedback.play(Cue.HINT, settings, view, puzzle); viewModel.hint() }, enabled = !state.busy) { Text(stringResource(R.string.play_hint)) }
-                }
-                state.hint?.let { hint ->
-                    val message = when (hint) {
-                        is Hint.Next -> moveDescription(attempt.board, hint.move)
-                        is Hint.Recover -> pluralStringResource(R.plurals.play_hint_recover, hint.undoCount, hint.undoCount)
-                        Hint.Unavailable -> stringResource(R.string.play_hint_unavailable)
-                    }
-                    Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary)
                 }
                 if (state.error) {
                     Text(stringResource(R.string.play_save_error), color = MaterialTheme.colorScheme.error)
@@ -197,7 +186,7 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.play_saved), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { dialog = "restart" }) { Text(stringResource(R.string.play_restart)) }
+                    TextButton(onClick = { viewModel.restart() }, enabled = !state.checkingAccess && !state.paused) { Text(stringResource(R.string.play_restart)) }
                 }
                 if (onDemonstrate != null) OutlinedButton(onClick = { viewModel.leave(onDemonstrate) }, enabled = !state.busy,
                     modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_solve_for_me)) }
@@ -207,12 +196,8 @@ fun PlayScreen(viewModel: PlayViewModel, settings: PlayerSettings, hints: Int, p
             }
         }
     }, footer = { if (showResults) banner() })
-    if (dialog != null) FoldAwareAlertDialog(onDismissRequest = { dialog = null },
-        title = { Text(stringResource(when (dialog) { "leave" -> R.string.play_leave_title; "restart" -> R.string.play_restart_title; else -> R.string.play_pause_title })) },
-        text = { Text(stringResource(when (dialog) { "leave" -> R.string.play_leave_body; "restart" -> R.string.play_restart_body; else -> R.string.play_paused_body })) },
-        confirmButton = { TextButton(onClick = {
-            when (dialog) { "leave" -> viewModel.leave(onLeave); "restart" -> viewModel.restart() }
-            dialog = null
-        }) { Text(stringResource(when (dialog) { "leave" -> R.string.play_leave; "restart" -> R.string.play_restart; else -> R.string.play_resume })) } },
-        dismissButton = { if (dialog != "pause") TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.play_cancel)) } })
+    if (pauseOpen) FoldAwareAlertDialog(onDismissRequest = { pauseOpen = false },
+        title = { Text(stringResource(R.string.play_pause_title)) },
+        text = { Text(stringResource(R.string.play_paused_body)) },
+        confirmButton = { TextButton(onClick = { pauseOpen = false }) { Text(stringResource(R.string.play_resume)) } })
 }

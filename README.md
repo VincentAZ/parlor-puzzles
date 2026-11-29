@@ -21,9 +21,9 @@
 </tr>
 </table>
 
-A good puzzle needs space, a clear set of rules, and a satisfying moment when it clicks. Parlor Puzzles brings twelve families together with large touch targets, thoughtful tutorials, solver-backed hints, and a place for every move you make.
+A good puzzle needs space, a clear set of rules, and a satisfying moment when it clicks. Parlor Puzzles brings twelve families together with large touch targets, thoughtful tutorials, and a place for every move you make.
 
-**No ads. No purchases. No subscriptions. No account.** All puzzle difficulties and variants, all six room palettes, photo tiles, backups, demonstrations, detailed history, unlimited hints, and unlimited scored Daily retries are included. Nothing needs a store connection to unlock.
+**No ads. No purchases. No subscriptions. No account.** All puzzle difficulties and variants, all six room palettes, photo tiles, backups, demonstrations, detailed history, and unlimited scored Daily retries are included. Nothing needs a store connection to unlock.
 
 > **Release scope:** the first free release contains **56 verified puzzles across all twelve families**, as approved by the owner, and is [available on Google Play](https://play.google.com/store/apps/details?id=com.parlor.puzzles). The former 556-level plan is deferred. Physical-device release qualification is still pending. See [release readiness](docs/FREE_EDITION.md#release-readiness).
 
@@ -44,7 +44,7 @@ A good puzzle needs space, a clear set of rules, and a satisfying moment when it
 | **Knight’s Tour** | Visit every square with the knight’s distinctive L-shaped steps. |
 | **Crossings** | Get everyone across the river while respecting each scenario’s rules. |
 
-Every bundled level includes a verified solution. Every family has an interactive tutorial and a worked demonstration. Hints use the game’s actual solver; undo and redo let you explore another approach.
+Every bundled level includes a verified solution. Every family has an interactive tutorial and a worked demonstration. Undo and redo let you explore another approach.
 
 <table>
 <tr>
@@ -57,7 +57,7 @@ Every bundled level includes a verified solution. Every family has an interactiv
 ## Make yourself at home
 
 - **Pick any puzzle.** All bundled levels, difficulty tiers, and former paid variants are available from the start.
-- **Take all the help you need.** Unlimited hints, unlimited scored Daily retries, and solution demonstrations. Hints still affect scoring; being free does not change the puzzle rules.
+- **Try again.** Replay a scored Daily as often as you like, or watch its solution demonstration.
 - **Keep your place.** Moves, bests, attempts, and settings save locally. Leave halfway through a board and resume it later.
 - **Find your room.** Linen, Amber, Rose, Sage, Slate, and Walnut, each with light, dark, or device-controlled appearance.
 - **Make a picture personal.** Choose a photo for Sliding Tiles with Android’s photo picker; the app keeps a bounded local copy.
@@ -65,7 +65,7 @@ Every bundled level includes a verified solution. Every family has an interactiv
 - **Play comfortably.** Reduced motion, optional haptics and sound, large text, accessible home navigation, and layouts for phones, tablets, and foldables.
 - **Return when you want.** Optional Daily and streak reminders at a time you choose.
 
-<img src="docs/screenshots/tablet-play-landscape.png" alt="Landscape tablet with a puzzle board beside instructions, hints, undo, redo, and restart" width="900">
+<img src="docs/screenshots/tablet-play-landscape.png" alt="Landscape tablet with a puzzle board beside instructions, undo, redo, and restart" width="900">
 
 Screenshots show existing development builds. Some older captures and historical documents predate the free edition.
 

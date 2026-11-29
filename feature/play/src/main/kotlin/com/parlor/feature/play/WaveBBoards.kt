@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import com.parlor.core.game.*
 import com.parlor.core.model.*
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -36,11 +35,15 @@ internal fun TilesBoardView(board:TilesBoard,viewport:Viewport,enabled:Boolean,o
         val index = board.tiles.indexOf(tile)
         Offset((index % board.side).toFloat(), (index / board.side).toFloat())
     }
-    var dragged by remember(board, enabled, viewport.zoom, viewport.column, viewport.row) { mutableStateOf<Int?>(null) }
-    var dragOffset by remember(board, enabled) { mutableStateOf(Offset.Zero) }
+    val slide = remember(board, enabled, viewport.zoom, viewport.column, viewport.row) { SlideDrag<Int>() }
+    val dragged = slide.piece
+    val trail = rememberDragTrail(enabled, viewport)
     val empty = board.tiles.indexOf(0)
-    fun destinations(tile: Int) = if (tile in legal) listOf(Offset((empty % board.side).toFloat(), (empty / board.side).toFloat()) - targets.getValue(tile)) else emptyList()
-    val positions = targets.mapValues { (tile, point) -> key(tile) { boardPoint(point + if (dragged == tile) dragOffset else Offset.Zero, immediate = dragged == tile) } }
+    val stopsByTile = remember(board) {
+        val gap = Offset((empty % board.side).toFloat(), (empty / board.side).toFloat())
+        legal.associateWith { tile -> listOf(gap - targets.getValue(tile)) }
+    }
+    val positions = targets.mapValues { (tile, point) -> key(tile) { draggableBoardPoint(point) } }
     val canInteract = enabled
     val picture = photo != null || board.art == TileArt.GARDEN
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -55,6 +58,10 @@ internal fun TilesBoardView(board:TilesBoard,viewport:Viewport,enabled:Boolean,o
                     } }
                 }
             }
+        }, trail = trail, overlay = { cell, x, y ->
+            if (dragged != null && slide.landing != Offset.Zero) {
+                SlideLandingMarker(targets.getValue(dragged) + slide.landing - Offset(x.toFloat(), y.toFloat()), 1, 1, cell)
+            }
         }, cellPosition = { index -> positions[board.tiles[index]]?.value ?: Offset((index % board.side).toFloat(), (index / board.side).toFloat()) },
             raisedCell = { board.tiles[it] != 0 }, retainedCell = { board.tiles[it] == dragged }) { index,size ->
             val tile=board.tiles[index]
@@ -65,13 +72,18 @@ internal fun TilesBoardView(board:TilesBoard,viewport:Viewport,enabled:Boolean,o
                 if(tile==0) skin.empty else skin.tile,canInteract,selected==tile || (tile==0 && dragged in legal),action,
                 onClick={ if(tile==0) { if(selected!=null) onMove(SlideTile(selected)) else onIllegal() }
                     else onViewport(viewport.copy(selectedId=if(selected==tile) null else tile.toString())) },
-                onDrag=if(tile in legal) ({ _,_ ->
-                    if (nearestDestination(dragOffset, destinations(tile)) != Offset.Zero) onMove(SlideTile(tile))
+                onDrag=if(tile in legal) ({
+                    if (slide.landing != Offset.Zero) onMove(SlideTile(tile))
                 }) else null,
                 dragKey=board,
+                onDragPress={ slide.grab(tile, targets.getValue(tile), positions.getValue(tile)) },
                 onDragPreview={ distance ->
-                    dragged = if(distance == null) null else tile
-                    dragOffset = if(distance == null) Offset.Zero else constrainedSlide(distance, destinations(tile))
+                    if (distance == null) slide.clear()
+                    else {
+                        val base = targets.getValue(tile)
+                        slide.track(distance, stopsByTile.getValue(tile),
+                            base + Offset(.5f, .5f), trail)
+                    }
                 },artwork=if(tile!=0 && picture) ({
                     if(photo!=null) photoTile(photo,tile,board.side,this.size.width) else gardenTile(tile,board.side,this.size.width)
                 }) else null)
@@ -129,12 +141,23 @@ internal fun BlockBoardView(board:BlockEscapeBoard,viewport:Viewport,enabled:Boo
     val skin = LocalBoardSkin.current
     val selected=board.blocks.find { it.id==viewport.selectedId }
     val legal=remember(board) { BlockEscapeEngine.legalMoves(board).filterIsInstance<SlideBlock>() }
-    var dragged by remember(board, enabled, viewport.zoom, viewport.column, viewport.row) { mutableStateOf<String?>(null) }
-    var dragOffset by remember(board, enabled) { mutableStateOf(Offset.Zero) }
+    val slide = remember(board, enabled, viewport.zoom, viewport.column, viewport.row) { SlideDrag<String>() }
+    val dragged = slide.piece
+    val trail = rememberDragTrail(enabled, viewport)
     val destinations=legal.filter { it.id==(dragged ?: selected?.id) }
-    fun offsets(block: EscapeBlock) = legal.filter { it.id == block.id }.map { Offset((it.x-block.x).toFloat(), (it.y-block.y).toFloat()) }
+    val exit = remember(board) {
+        legal.find { it.y == board.height }?.let { move ->
+            val block = board.blocks.first { it.id == move.id }
+            val outside = Offset(0f, (move.y - block.y).toFloat())
+            SlideExit(outside - Offset(0f, block.height.toFloat()), outside)
+        }
+    }
+    val stopsByBlock = remember(board) {
+        board.blocks.associate { block -> block.id to legal.filter { it.id == block.id }
+            .map { Offset((it.x - block.x).toFloat(), (it.y - block.y).toFloat()) } }
+    }
     val targets = board.blocks.associate { it.id to Offset(it.x.toFloat(), it.y.toFloat()) }
-    val positions = targets.mapValues { (id, point) -> key(id) { boardPoint(point + if (dragged == id) dragOffset else Offset.Zero, immediate = dragged == id) } }
+    val positions = targets.mapValues { (id, point) -> key(id) { draggableBoardPoint(point) } }
     val canInteract = enabled
     fun at(index:Int)=board.blocks.find { index%board.width in it.x until it.x+it.width && index/board.width in it.y until it.y+it.height }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -145,6 +168,12 @@ internal fun BlockBoardView(board:BlockEscapeBoard,viewport:Viewport,enabled:Boo
                     drawRect(if (block.id == board.targetId) skin.target else skin.tile, origin + positions.getValue(block.id).value * unit,
                         Size(block.width * unit - 1, block.height * unit - 1))
                 }
+            }
+        }, trail = trail, overlay = { cell, x, y ->
+            if (slide.landing != Offset.Zero) board.blocks.find { it.id == dragged }?.let { block ->
+                val exiting = exit?.takeIf { block.id == board.targetId && slide.landing == it.outside }
+                val corner = Offset((block.x - x).toFloat(), (block.y - y).toFloat()) + (exiting?.mouth ?: slide.landing)
+                SlideLandingMarker(corner, block.width, block.height, cell, exiting?.orientation)
             }
         }, cellPosition = { index ->
             val block = at(index)
@@ -159,13 +188,18 @@ internal fun BlockBoardView(board:BlockEscapeBoard,viewport:Viewport,enabled:Boo
             val actions=legal.filter { it.id==block?.id }.map { move -> CustomAccessibilityAction(moveDescription(board,move)) { if(canInteract) {onMove(move);true} else false } }
             PlanningCell("block-cell-$index",size,description,label,if(block?.id==board.targetId) skin.selected else if(block!=null) skin.tile else skin.empty,canInteract,(block!=null&&block==selected) || (dragged!=null && destination!=null),actions,
                 onClick={ when { destination!=null -> onMove(destination);block!=null -> onViewport(viewport.copy(selectedId=if(block==selected) null else block.id));else -> onIllegal() } },
-                onDrag=if(block!=null) ({ _,_ ->
-                    val end = nearestDestination(dragOffset, offsets(block))
-                    if(end != Offset.Zero) onMove(SlideBlock(block.id, block.x+end.x.roundToInt(), block.y+end.y.roundToInt()))
+                onDrag=if(block != null && stopsByBlock.getValue(block.id).isNotEmpty()) ({
+                    val end = slide.landing
+                    if (end != Offset.Zero) onMove(SlideBlock(block.id, block.x + end.x.roundToInt(), block.y + end.y.roundToInt()))
                 }) else null, joined=block!=null, dragKey=board,
+                onDragPress={ if (block != null) slide.grab(block.id, targets.getValue(block.id), positions.getValue(block.id)) },
                 onDragPreview={ distance ->
-                    dragged = if(distance == null) null else block?.id
-                    dragOffset = if(distance == null || block == null) Offset.Zero else constrainedSlide(distance, offsets(block))
+                    if (distance == null) slide.clear()
+                    else if (block != null) {
+                        val base = targets.getValue(block.id)
+                        slide.track(distance, stopsByBlock.getValue(block.id),
+                            base + Offset(block.width / 2f, block.height / 2f), trail, exit.takeIf { block.id == board.targetId })
+                    }
                 },
                 artwork=if(block!=null) ({
                     val edge=if(block==selected) 3.dp.toPx() else 1.dp.toPx()

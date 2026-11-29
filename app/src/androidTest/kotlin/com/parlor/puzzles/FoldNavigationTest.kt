@@ -103,7 +103,6 @@ class FoldNavigationTest {
                 compose.waitUntil(10_000) { saved().history.size == 1 }
                 assertEquals(before.board, saved().board)
                 compose.onNodeWithText("Restart").performScrollTo().performClick()
-                compose.onAllNodesWithText("Restart").onLast().performScrollTo().performClick()
                 compose.waitUntil(10_000) { saved().history.isEmpty() && saved().scoredMoves == 0 }
                 val id = saved().id
                 val completions = runBlocking { app.progress.completionCount.first() }

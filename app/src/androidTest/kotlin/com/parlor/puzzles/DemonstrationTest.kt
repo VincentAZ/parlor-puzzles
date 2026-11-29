@@ -37,7 +37,7 @@ class DemonstrationTest {
                 var demonstration by remember { mutableStateOf(false) }
                 val settings = PlayerSettings(reduceMotion = true)
                 if (demonstration) DemonstrationScreen(level, settings, onBack = { demonstration = false })
-                else PlayScreen(vm, settings, 3, false, app.feedback, onLeave = {}, onNext = null,
+                else PlayScreen(vm, settings, false, app.feedback, onLeave = {}, onNext = null,
                     pro = true, onDemonstrate = { demonstration = true })
             }
         }

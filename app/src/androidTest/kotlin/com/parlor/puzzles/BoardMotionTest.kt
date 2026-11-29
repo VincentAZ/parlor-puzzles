@@ -78,6 +78,56 @@ class BoardMotionTest {
         compose.onNodeWithTag("piece-A").assertIsEnabled()
     }
 
+    @Test fun catchingAMovingCarContinuesFromItsVisiblePosition() {
+        show(TrafficJamBoard(pieces = listOf(TrafficPiece("A", 0, 2, 2, Axis.HORIZONTAL))), Puzzle.TRAFFIC_JAM)
+        val cell = bounds("piece-A").width / 2
+        move(Translate("A", 3))
+        compose.mainClock.advanceTimeBy(64)
+        val caught = bounds("piece-A").left
+        val piece = compose.onNodeWithTag("piece-A")
+        piece.performTouchInput { down(center); moveBy(Offset(.3f * cell, 0f)) }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(caught + .3f * cell, bounds("piece-A").left, 2f)
+        piece.performTouchInput { cancel() }
+        finish()
+        compose.runOnIdle { assertEquals(0, actions) }
+    }
+
+    @Test fun holdingAMovingTilePausesItUntilTheGestureEnds() {
+        show(TilesBoard(3, listOf(1,2,3,4,0,6,7,5,8), TileArt.NUMBERS), Puzzle.SLIDING_TILES)
+        val tile = compose.onNodeWithTag("tile-5")
+        val origin = bounds("tile-5")
+        move(SlideTile(5))
+        compose.mainClock.advanceTimeBy(64)
+        val caught = bounds("tile-5").top
+        tile.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(250)
+        assertEquals(caught, bounds("tile-5").top, 2f)
+        tile.performTouchInput { cancel() }
+        finish()
+        assertEquals(origin.top - origin.height, bounds("tile-5").top, 2f)
+        compose.runOnIdle { assertEquals(0, actions) }
+    }
+
+    @Test fun releasingASlideSettlesFromTheLastHeldFrame() {
+        show(TrafficJamBoard(pieces = listOf(TrafficPiece("A", 0, 2, 2, Axis.HORIZONTAL))), Puzzle.TRAFFIC_JAM)
+        val piece = compose.onNodeWithTag("piece-A")
+        val origin = bounds("piece-A")
+        val cell = origin.width / 2
+        piece.performTouchInput { down(center); moveBy(Offset(1.7f * cell, 0f)) }
+        compose.mainClock.advanceTimeBy(48)
+        val held = bounds("piece-A").left
+        assertEquals(origin.left + 1.7f * cell, held, 2f)
+        piece.performTouchInput { up() }
+        repeat(4) {
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue("A released piece must keep moving toward its landing", bounds("piece-A").left >= held - 1f)
+        }
+        finish()
+        assertEquals(origin.left + 2 * cell, bounds("piece-A").left, 2f)
+        compose.runOnIdle { assertEquals(1, actions) }
+    }
+
     @Test fun tilesSlideVerticallyAcrossRowsWithoutDuplicateInteractiveTiles() {
         show(TilesBoard(3, listOf(1, 2, 3, 4, 0, 6, 7, 5, 8), TileArt.GARDEN), Puzzle.SLIDING_TILES)
         val before = bounds("tile-5")

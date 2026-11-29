@@ -33,7 +33,7 @@ class AccessReturnTest {
         compose.setContent {
             if (visible.value) ParlorTheme {
                 vm = viewModel(factory = PlayViewModel.factory(level, repo))
-                PlayScreen(vm, PlayerSettings(), 3, false, app.feedback, onLeave = {}, onNext = null)
+                PlayScreen(vm, PlayerSettings(), false, app.feedback, onLeave = {}, onNext = null)
             }
         }
         try {

@@ -82,7 +82,7 @@ class PhotoFlowTest {
         lateinit var vm: PlayViewModel
         compose.setContent { if (visible) ParlorTheme {
             vm = viewModel(factory = PlayViewModel.factory(level, repo))
-            PlayScreen(vm, PlayerSettings(sfxVolume = 0f), 3, false, app.feedback, {}, null, pro = pro, onPhotoPro = {})
+            PlayScreen(vm, PlayerSettings(sfxVolume = 0f), false, app.feedback, {}, null, pro = pro, onPhotoPro = {})
         } }
         try {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("tile-7").fetchSemanticsNodes().isNotEmpty() }
@@ -133,7 +133,7 @@ class PhotoFlowTest {
         lateinit var vm: PlayViewModel; var visible by mutableStateOf(true)
         compose.setContent { if (visible) ParlorTheme {
             vm = viewModel(factory = PlayViewModel.factory(level, repo, day))
-            PlayScreen(vm, PlayerSettings(sfxVolume = 0f), 3, false, app.feedback, {}, null, pro = true)
+            PlayScreen(vm, PlayerSettings(sfxVolume = 0f), false, app.feedback, {}, null, pro = true)
         } }
         try {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("tile-7").fetchSemanticsNodes().isNotEmpty() }

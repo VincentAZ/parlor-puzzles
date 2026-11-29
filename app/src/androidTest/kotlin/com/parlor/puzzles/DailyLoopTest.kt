@@ -34,7 +34,6 @@ class DailyLoopTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("piece-A").fetchSemanticsNodes().isNotEmpty() }
             play(level.reference.first() as Translate)
             compose.onNodeWithText("Back").performScrollTo().performClick()
-            compose.onNodeWithText("Save and leave").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Continue saved daily").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Back").performScrollTo().performClick()
             compose.onNodeWithText("Pick up where you left off").performScrollTo().performClick()

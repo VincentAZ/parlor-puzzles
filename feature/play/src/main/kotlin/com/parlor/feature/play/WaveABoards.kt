@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -27,7 +26,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.parlor.core.game.*
 import com.parlor.core.model.*
-import kotlin.math.roundToInt
 
 @Composable
 fun PuzzleBoard(board: BoardState, viewport: Viewport, enabled: Boolean, onViewport: (Viewport) -> Unit, onMove: (Move) -> Unit,
@@ -61,12 +59,14 @@ private fun HanoiBoardView(board: HanoiBoard, viewport: Viewport, enabled: Boole
         val peg = board.pegs.indexOfFirst { disk in it }
         Offset(peg.toFloat(), board.pegs[peg].indexOf(disk).toFloat())
     }
+    var hoveredPeg by remember(board, enabled) { mutableStateOf<Int?>(null) }
     var dragged by remember(board, enabled) { mutableStateOf<Int?>(null) }
-    var dragOffset by remember(board, enabled) { mutableFloatStateOf(0f) }
     val legal = remember(board) { HanoiEngine.legalMoves(board).filterIsInstance<TransferDisk>() }
+    val trail = rememberDragTrail(enabled)
+    val latestMove by rememberUpdatedState(onMove)
     val draggedDisk = dragged?.let { board.pegs[it].lastOrNull() }
     val positions = targets.mapValues { (disk, point) -> key(disk) {
-        boardPoint(point + if (disk == draggedDisk) Offset(dragOffset, 0f) else Offset.Zero, immediate = disk == draggedDisk)
+        draggableBoardPoint(point)
     } }
     val canInteract = enabled
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -84,12 +84,12 @@ private fun HanoiBoardView(board: HanoiBoard, viewport: Viewport, enabled: Boole
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp))) {
+                    Box(Modifier.fillMaxWidth().height(220.dp).singlePointerBoard().clip(RoundedCornerShape(12.dp))) {
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             board.pegs.forEachIndexed { index, peg ->
                                 val contents = if (peg.isEmpty()) stringResource(R.string.play_empty_peg) else peg.reversed().joinToString { formats.integer(it) }
                                 val description = stringResource(R.string.play_peg_description, index + 1, contents)
-                                val actions = HanoiEngine.legalMoves(board).filterIsInstance<TransferDisk>().filter { it.from == index }
+                                val actions = legal.filter { it.from == index }
                                     .map { move -> CustomAccessibilityAction(moveDescription(board, move)) { if (canInteract) { onMove(move); true } else false } }
                                 val selection = selected == index || legal.any { it.from == dragged && it.to == index }
                                 Box(Modifier.weight(1f).fillMaxHeight().testTag("hanoi-peg-$index")
@@ -102,23 +102,46 @@ private fun HanoiBoardView(board: HanoiBoard, viewport: Viewport, enabled: Boole
                                             selected == index -> onViewport(viewport.copy(selectedId = null))
                                             else -> onMove(TransferDisk(selected, index))
                                         }
-                                    }.pointerInput(board, canInteract, pegPixels) {
-                                        var delta = 0f
-                                        detectHorizontalDragGestures(onDragStart = {
-                                            delta = 0f
-                                            if(canInteract && peg.isNotEmpty()) { dragged = index; dragOffset = 0f }
-                                        }, onDragCancel = { dragged = null; dragOffset = 0f }, onDragEnd = {
-                                            if (canInteract && dragged == index) {
-                                                val target = index + dragOffset.roundToInt()
-                                                legal.find { it.from == index && it.to == target }?.let(onMove)
+                                    }.pointerInput(board, canInteract, pegPixels, trail) {
+                                        if (!canInteract || peg.isEmpty()) return@pointerInput
+                                        val base = Offset(index.toFloat(), peg.lastIndex.toFloat())
+                                        val diskHeight = minOf(18.dp.toPx(), (size.height - 24.dp.toPx()) / allDisks)
+                                        val disk = peg.last()
+                                        val position = positions.getValue(disk)
+                                        var grabX = 0f
+                                        var previousTravel = Offset.Zero
+                                        boardDrag(onPress = { contact ->
+                                            grabX = contact.x
+                                            previousTravel = Offset.Zero
+                                            position.grab()
+                                        }, preview = { distance ->
+                                            if (distance == null) {
+                                                dragged = null
+                                                position.release()
+                                                hoveredPeg = null
+                                            } else {
+                                                val dragOffset = position.value - base
+                                                val step = distance - previousTravel
+                                                previousTravel = distance
+                                                val next = Offset(
+                                                    (dragOffset.x + step.x / pegPixels).coerceIn(-base.x, board.pegs.lastIndex - base.x),
+                                                    (dragOffset.y - step.y / diskHeight).coerceIn(-base.y, size.height / diskHeight - 1f - base.y),
+                                                )
+                                                trail?.add(base + dragOffset, base + next)
+                                                dragged = index
+                                                position.place(base + next)
+                                                val column = index + kotlin.math.floor((grabX + distance.x + 2.dp.toPx()) / pegPixels).toInt()
+                                                hoveredPeg = column.takeIf { TransferDisk(index, it) in legal }
                                             }
-                                            dragged = null; dragOffset = 0f
-                                        }) { change, amount -> if (canInteract && dragged == index) {
-                                            change.consume(); delta += amount
-                                            dragOffset = (delta / pegPixels).coerceIn(-index.toFloat(), (board.pegs.lastIndex-index).toFloat())
-                                        } }
+                                        }, drop = {
+                                            hoveredPeg?.let { latestMove(TransferDisk(index, it)) }
+                                        })
                                     })
                             }
+                        }
+                        DragTrailLayer(trail, Modifier.matchParentSize()) { point ->
+                            val diskHeight = minOf(18.dp.toPx(), (size.height - 24.dp.toPx()) / allDisks)
+                            Offset(point.x * pegPixels + pegWidth.toPx() / 2, size.height - (point.y + .5f) * diskHeight)
                         }
                         // One drawing plane lets a disk travel between pegs without clipping at each column.
                         Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
@@ -127,6 +150,14 @@ private fun HanoiBoardView(board: HanoiBoard, viewport: Viewport, enabled: Boole
                             val height = minOf(18.dp.toPx(), (size.height - 24.dp.toPx()) / allDisks)
                             board.pegs.indices.forEach { index ->
                                 drawRoundRect(skin.ink, Offset(index * stride + width / 2 - 3.dp.toPx(), 12.dp.toPx()), Size(6.dp.toPx(), size.height - 24.dp.toPx()))
+                            }
+                            val hover = hoveredPeg
+                            if (hover != null && draggedDisk != null) {
+                                val diskWidth = (width - 12.dp.toPx()) * (0.28f + 0.72f * draggedDisk / allDisks)
+                                val seat = Offset(hover * stride + (width - diskWidth) / 2, size.height - (board.pegs[hover].size + 1) * height)
+                                drawRoundRect(skin.ink, seat, Size(diskWidth, height - 2.dp.toPx()),
+                                    androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), alpha = .7f,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                             }
                             positions.entries.sortedBy { (disk, point) -> disk == draggedDisk || point.value != targets.getValue(disk) }.forEach { (disk, point) ->
                                 val position = point.value

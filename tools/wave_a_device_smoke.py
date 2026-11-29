@@ -78,7 +78,7 @@ def main():
         time.sleep(1)  # A semantic node can appear before the navigation transition settles.
         d.screenshot(f'{short}.png')
         print(f'PASS: {title} tutorial, committed move and force-stop/resume.', flush=True)
-        d.adb('shell','input','keyevent','KEYCODE_BACK'); tap(text='Save and leave')
+        d.adb('shell','input','keyevent','KEYCODE_BACK')
         # A cold-start resume returns directly to Home; the screen may remain scrolled.
         d.adb('shell','input','swipe','540','700','540','1850','350')
 

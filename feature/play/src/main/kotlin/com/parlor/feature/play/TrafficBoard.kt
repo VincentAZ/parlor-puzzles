@@ -5,8 +5,7 @@ import com.parlor.core.design.LocalBoardSkin
 import com.parlor.core.design.roomTexture
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.parlor.core.game.TrafficJamEngine
@@ -38,12 +38,21 @@ fun TrafficBoard(board: TrafficJamBoard, viewport: Viewport, enabled: Boolean, o
     val pieceColors = skin.pieces
     val selectedPiece = board.pieces.find { it.id == viewport.selectedId }
     val legal = remember(board) { TrafficJamEngine.legalMoves(board).filterIsInstance<Translate>() }
+    val exit = remember(board) {
+        legal.find { it.to == board.width }?.let { move ->
+            val car = board.pieces.first { it.id == move.pieceId }
+            val outside = Offset((move.to - car.x).toFloat(), 0f)
+            SlideExit(outside - Offset(car.length.toFloat(), 0f), outside)
+        }
+    }
     val selectedMoves = legal.filter { it.pieceId == selectedPiece?.id }
-    var dragged by remember(board, enabled, viewport.zoom, viewport.column, viewport.row) { mutableStateOf<String?>(null) }
-    var dragOffset by remember(board, enabled) { mutableStateOf(Offset.Zero) }
+    val slide = remember(board, enabled, viewport.zoom, viewport.column, viewport.row) { SlideDrag<String>() }
+    val dragged = slide.piece
+    val trail = rememberDragTrail(enabled, viewport)
+    val latestMove by rememberUpdatedState(onMove)
     val dragMoves = legal.filter { it.pieceId == dragged }
     val positions = board.pieces.associate { piece ->
-        piece.id to key(piece.id) { boardPoint(Offset(piece.x.toFloat(), piece.y.toFloat()) + if (dragged == piece.id) dragOffset else Offset.Zero, immediate = dragged == piece.id) }
+        piece.id to key(piece.id) { draggableBoardPoint(Offset(piece.x.toFloat(), piece.y.toFloat())) }
     }
     val canInteract = enabled
     val description = stringResource(R.string.play_board_description)
@@ -89,7 +98,7 @@ fun TrafficBoard(board: TrafficJamBoard, viewport: Viewport, enabled: Boolean, o
             }
             val interaction: @Composable () -> Unit = {
                 BoardCoordinates {
-                    Box(Modifier.size(cell * cells).clip(RoundedCornerShape(16.dp)).background(skin.base).roomTexture(skin)
+                    Box(Modifier.size(cell * cells).singlePointerBoard().clip(RoundedCornerShape(16.dp)).background(skin.base).roomTexture(skin)
                         .semantics { contentDescription = description }) {
                         for (y in row until row + cells) for (x in column until column + cells) {
                             val occupied = board.pieces.any { p ->
@@ -113,13 +122,17 @@ fun TrafficBoard(board: TrafficJamBoard, viewport: Viewport, enabled: Boolean, o
                                     .semantics { contentDescription = cellDescription; role = Role.Button } else Modifier.clearAndSetSemantics {}))
                         }
                         board.pieces.forEachIndexed { index, piece ->
-                            val position = positions.getValue(piece.id).value
+                            val position = positions.getValue(piece.id)
                             val horizontal = piece.axis == Axis.HORIZONTAL
-                            val startX = position.x
-                            val startY = position.y
-                            val endX = position.x + if (horizontal) piece.length else 1
-                            val endY = position.y + if (horizontal) 1 else piece.length
-                            if (dragged != piece.id && (endX <= column || endY <= row || startX >= column + cells || startY >= row + cells)) return@forEachIndexed
+                            val width = if (horizontal) piece.length else 1
+                            val height = if (horizontal) 1 else piece.length
+                            val visible by remember(position, column, row, cells, width, height) {
+                                derivedStateOf {
+                                    val point = position.value
+                                    point.x + width > column && point.y + height > row && point.x < column + cells && point.y < row + cells
+                                }
+                            }
+                            if (dragged != piece.id && !visible) return@forEachIndexed
                             val isTarget = piece.id == board.targetId
                             val isSelected = piece.id == selectedPiece?.id
                             val pieceDescription = stringResource(R.string.play_piece_description, piece.id,
@@ -129,39 +142,31 @@ fun TrafficBoard(board: TrafficJamBoard, viewport: Viewport, enabled: Boolean, o
                                     stringResource(R.string.play_destination_description, piece.id, stringResource(if (horizontal) R.string.play_column else R.string.play_row), move.to + 1)
                                 CustomAccessibilityAction(label) { if (canInteract) { onMove(move); true } else false }
                             }
-                            Box(Modifier.offset(cell * (startX - column), cell * (startY - row))
-                                .size(cell * (endX - startX), cell * (endY - startY))
-                                .zIndex(if (dragged == piece.id) 1f else 0f)
+                            Box(Modifier.offset {
+                                val point = position.value
+                                IntOffset(((point.x - column) * px).roundToInt(), ((point.y - row) * px).roundToInt())
+                            }.size(cell * width, cell * height)
+                                .zIndex(if (dragged == piece.id) 2f else 1f)
                                 .testTag("piece-${piece.id}")
                                 .semantics(mergeDescendants = true) { contentDescription = pieceDescription; selected = isSelected; customActions = actions }
                                 .clickable(enabled = canInteract, role = Role.Button) { onViewport(viewport.copy(selectedId = piece.id)) }
-                                .pointerInput(board, piece, canInteract, px, column, row) {
-                                    var displacement = 0f
+                                .pointerInput(board, piece, canInteract, px, column, row, trail) {
+                                    if (!canInteract) return@pointerInput
                                     val moves = legal.filter { it.pieceId == piece.id }
                                     val offsets = moves.map { if (horizontal) Offset((it.to - piece.position).toFloat(), 0f) else Offset(0f, (it.to - piece.position).toFloat()) }
-                                    val finish: () -> Unit = {
-                                        if (canInteract && dragged == piece.id) {
-                                            val end = nearestDestination(dragOffset, offsets)
+                                    if (moves.isEmpty()) return@pointerInput
+                                    val center = Offset(piece.x + (if (horizontal) piece.length else 1) / 2f,
+                                        piece.y + (if (horizontal) 1 else piece.length) / 2f)
+                                    boardDrag(if (horizontal) Orientation.Horizontal else Orientation.Vertical,
+                                        onPress = { slide.grab(piece.id, Offset(piece.x.toFloat(), piece.y.toFloat()), position) },
+                                        preview = { distance ->
+                                            if (distance == null) slide.clear()
+                                            else slide.track(distance / px, offsets, center, trail, exit.takeIf { isTarget })
+                                        }, drop = {
+                                            val end = slide.landing
                                             val to = piece.position + (if (horizontal) end.x else end.y).roundToInt()
-                                            moves.find { it.to == to }?.let(onMove)
-                                        }
-                                        dragged = null
-                                        dragOffset = Offset.Zero
-                                    }
-                                    val start: (Offset) -> Unit = { if (canInteract) { displacement = 0f; dragOffset = Offset.Zero; dragged = piece.id } }
-                                    val cancel: () -> Unit = { dragged = null; dragOffset = Offset.Zero }
-                                    if (horizontal) detectHorizontalDragGestures(
-                                        onDragStart = start, onDragEnd = finish, onDragCancel = cancel,
-                                    ) { change, amount -> if (canInteract) {
-                                        change.consume(); displacement += amount
-                                        dragOffset = constrainedSlide(Offset(displacement / px, 0f), offsets)
-                                    } }
-                                    else detectVerticalDragGestures(
-                                        onDragStart = start, onDragEnd = finish, onDragCancel = cancel,
-                                    ) { change, amount -> if (canInteract) {
-                                        change.consume(); displacement += amount
-                                        dragOffset = constrainedSlide(Offset(0f, displacement / px), offsets)
-                                    } }
+                                            moves.find { it.to == to }?.let(latestMove)
+                                        })
                                 }.padding(4.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (isTarget) skin.target else pieceColors[index % pieceColors.size])
@@ -170,6 +175,15 @@ fun TrafficBoard(board: TrafficJamBoard, viewport: Viewport, enabled: Boolean, o
                                 Text(piece.id, color = if (isTarget) skin.onTarget else skin.ink, style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.clearAndSetSemantics {})
                             }
+                        }
+                        if (slide.landing != Offset.Zero) board.pieces.find { it.id == dragged }?.let { piece ->
+                            val exiting = exit?.takeIf { piece.id == board.targetId && slide.landing == it.outside }
+                            val corner = Offset((piece.x - column).toFloat(), (piece.y - row).toFloat()) + (exiting?.mouth ?: slide.landing)
+                            val horizontal = piece.axis == Axis.HORIZONTAL
+                            SlideLandingMarker(corner, if (horizontal) piece.length else 1, if (horizontal) 1 else piece.length, cell, exiting?.orientation)
+                        }
+                        DragTrailLayer(trail, Modifier.matchParentSize().zIndex(.5f)) { point ->
+                            (point - Offset(column.toFloat(), row.toFloat())) * cell.toPx()
                         }
                     }
                 }

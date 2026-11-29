@@ -32,14 +32,12 @@
     <string name="play_back_to_daily">Back to Daily Challenge</string>
     <string name="play_access_unavailable">This puzzle is no longer available through your current access. Your saved progress is safe. Return to choose another puzzle.</string>
     <string name="play_open_error">This saved puzzle could not be opened. Please try again.</string>
-    <string name="play_unlimited_hints">Unlimited hints</string>
     <string name="play_traffic_jam">Traffic Jam</string>
     <string name="play_back">Back</string>
     <string name="play_level_name">Level %1$d</string>
     <plurals name="play_moves_count"><item quantity="one">%1$d move</item><item quantity="other">%1$d moves</item></plurals>
     <string name="play_par_count">Target %1$d</string>
     <string name="play_time_count">%1$d:%2$02d</string>
-    <plurals name="play_hints_count"><item quantity="one">%1$d hint</item><item quantity="other">%1$d hints</item></plurals>
     <string name="play_board_goal">Slide A to the exit.</string>
     <string name="play_board_description">Traffic Jam board, six rows and six columns. Exit on the right of row three.</string>
     <string name="play_piece_description">Piece %1$s, %2$s, row %3$d, column %4$d, length %5$d</string>
@@ -55,14 +53,8 @@
     <string name="play_selected_help">Piece %1$s · choose a destination</string>
     <string name="play_undo">Undo</string>
     <string name="play_redo">Redo</string>
-    <string name="play_hint">Hint</string>
     <string name="play_restart">Restart</string>
-    <string name="play_restart_title">Begin this level again?</string>
-    <string name="play_restart_body">Your board and timer will start over. Your personal best stays saved.</string>
     <string name="play_cancel">Keep playing</string>
-    <string name="play_leave_title">Take a break?</string>
-    <string name="play_leave_body">Your board is saved. Come back whenever you like.</string>
-    <string name="play_leave">Save and leave</string>
     <string name="play_pause_title">A little pause</string>
     <string name="play_paused_body">Your timer is paused. Your puzzle will be here.</string>
     <string name="play_resume">Continue</string>
@@ -70,11 +62,8 @@
     <string name="play_saved">Saved on this device</string>
     <string name="play_save_error">We could not save that change. Your last saved board is safe.</string>
     <string name="play_retry">Try again</string>
-    <string name="play_no_hints">Your daily hints are used. More will be ready tomorrow.</string>
     <string name="play_hint_next">Try moving piece %1$s to %2$s %3$d.</string>
     <string name="play_hint_exit">The way is clear. Slide piece %1$s through the exit.</string>
-    <plurals name="play_hint_recover"><item quantity="one">Undo %1$d move to return to a known solution route.</item><item quantity="other">Undo %1$d moves to return to a known solution route.</item></plurals>
-    <string name="play_hint_unavailable">A hint is not available for this position.</string>
     <string name="play_completed_title">A clear way through.</string>
     <string name="play_completed_body">A small puzzle, thoughtfully solved.</string>
     <string name="play_stars_description">%1$d out of %2$d stars</string>
@@ -98,7 +87,7 @@
     <string name="play_tutorial_select_blocker">Piece B is in the way. Tap B to see where it can move.</string>
     <string name="play_tutorial_move_blocker">Slide B down to row 4, or tap destination 4 below the board. Each slide counts as one move, however far it goes.</string>
     <string name="play_tutorial_exit">The path is open. Select A, then tap Exit to slide it out.</string>
-    <string name="play_tutorial_finished">You have the idea. In a puzzle, Undo lets you try another approach. A hint suggests a move on a known route. Your progress saves with every move.</string>
+    <string name="play_tutorial_finished">You have the idea. In a puzzle, Undo lets you try another approach. Your progress saves with every move.</string>
     <string name="play_tutorial_begin">Begin a puzzle</string>
     <string name="play_puzzle">Puzzle</string>
     <string name="play_hanoi">Tower of Hanoi</string>
@@ -205,7 +194,7 @@
     <string name="play_up">up</string><string name="play_down">down</string><string name="play_left">left</string><string name="play_right">right</string>
     <string name="play_box_controls">Tap floor to walk. Tap an adjacent box to push. Undo adds one scored push.</string>
     <string name="play_box_legend">● You · □ Box · ○ Goal · ▣ Box on goal</string>
-    <string name="play_box_deadlock">A box cannot reach a goal from here. Undo to make space again, or ask for a recovery hint.</string>
+    <string name="play_box_deadlock">A box cannot reach a goal from here. Undo to make space again.</string>
     <plurals name="play_pushes_count"><item quantity="one">%d push</item><item quantity="other">%d pushes</item></plurals>
     <plurals name="play_walking_count"><item quantity="one">%d walking step</item><item quantity="other">%d walking steps</item></plurals>
     <string name="play_push_par">Target: %d pushes</string>
@@ -228,7 +217,7 @@
     <string name="play_peg_goal_hole">Final goal hole.</string>
     <string name="play_jump_peg">Jump from row %1$d, column %2$d to row %3$d, column %4$d.</string>
     <string name="play_peg_controls">Choose a peg, then an empty hole two spaces away. The peg you jump over is removed. Drag works too.</string>
-    <string name="play_peg_no_jumps">No jump remains. Undo to try another route, or ask for a recovery hint.</string>
+    <string name="play_peg_no_jumps">No jump remains. Undo to try another route.</string>
     <string name="play_queens_goal">Place %d queens so none share a row, column or diagonal.</string>
     <string name="play_fixed_queen">Fixed queen</string>
     <string name="play_queen">Queen</string>
@@ -248,7 +237,7 @@
     <string name="play_knight_step">Go to row %1$d, column %2$d.</string>
     <string name="play_knight_controls">Dots mark possible next squares. Tap one to continue. Undo counts as a backtrack, even if you redo it.</string>
     <string name="play_knight_progress">%1$d of %2$d squares visited</string>
-    <string name="play_knight_dead_end">This route cannot continue. Undo a step, or ask for a recovery hint.</string>
+    <string name="play_knight_dead_end">This route cannot continue. Undo a step.</string>
     <string name="play_crossings_goal">Bring everyone safely to the right bank.</string>
     <string name="play_food_rules">W is the wolf, G the goat, C the cabbage. You row with one passenger or alone. Without you, the wolf eats the goat and the goat eats the cabbage.</string>
     <string name="play_mission_rules">M are missionaries, C are cannibals. Wherever missionaries are present, cannibals cannot outnumber them, on either bank or in the boat.</string>

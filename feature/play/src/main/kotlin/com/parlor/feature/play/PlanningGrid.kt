@@ -6,7 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,12 +25,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import com.parlor.core.model.Viewport
 
 /** A whole planning view beside large interaction cells; the overview never performs a game action. */
@@ -39,6 +37,7 @@ import com.parlor.core.model.Viewport
 internal fun PlanningGrid(width: Int, height: Int, viewport: Viewport, onViewport: (Viewport) -> Unit,
     tag: String, overview: DrawScope.(Int, Offset, Float) -> Unit,
     cellPosition: ((Int) -> Offset)? = null, raisedCell: (Int) -> Boolean = { false }, retainedCell: (Int) -> Boolean = { false }, overflowRows: Int = 0,
+    trail: DragTrail? = null, overlay: @Composable BoxScope.(Dp, Int, Int) -> Unit = { _, _, _ -> },
     cellContent: @Composable (Int, Dp) -> Unit) {
     val skin = LocalBoardSkin.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -69,17 +68,30 @@ internal fun PlanningGrid(width: Int, height: Int, viewport: Viewport, onViewpor
                     Spacer(Modifier.width(12.dp))
                 }
                 BoardCoordinates {
-                    Box(Modifier.size(cell * columns, cell * rows).clipToBounds()) {
+                    Box(Modifier.size(cell * columns, cell * rows).singlePointerBoard().clipToBounds()) {
                         // Siblings share one drawing plane, so a sliding tile can cross a row boundary.
                         for (index in 0 until width * (height + overflowRows)) {
-                            val point = cellPosition?.invoke(index) ?: Offset((index % width).toFloat(), (index / width).toFloat())
-                            if (retainedCell(index) || (point.x < x + columns && point.x + 1 > x && point.y < y + rows && point.y + 1 > y)) {
+                            val base = Offset((index % width).toFloat(), (index / width).toFloat())
+                            val visible by remember(cellPosition, index, x, y, columns, rows, base) {
+                                derivedStateOf {
+                                    val point = cellPosition?.invoke(index) ?: base
+                                    point.x < x + columns && point.x + 1 > x && point.y < y + rows && point.y + 1 > y
+                                }
+                            }
+                            if (retainedCell(index) || visible) {
                                 key(index) {
-                                    Box(Modifier.offset(cell * (point.x - x), cell * (point.y - y))
+                                    Box(Modifier.offset {
+                                        val point = cellPosition?.invoke(index) ?: base
+                                        IntOffset((cell * (point.x - x)).roundToPx(), (cell * (point.y - y)).roundToPx())
+                                    }
                                         .size(cell).zIndex(if (raisedCell(index)) 1f else 0f)) { cellContent(index, cell) }
                                 }
                             }
                         }
+                        DragTrailLayer(trail, Modifier.matchParentSize().zIndex(.5f)) { point ->
+                            (point - Offset(x.toFloat(), y.toFloat())) * cell.toPx()
+                        }
+                        overlay(cell, x, y)
                     }
                 }
             }
@@ -109,24 +121,23 @@ private fun GridPan(symbol:String,label:String,enabled:Boolean,onClick:()->Unit)
 @Composable
 internal fun PlanningCell(tag:String, side:Dp, description:String, label:String, background:Color, enabled:Boolean,
     selected:Boolean=false, actions:List<CustomAccessibilityAction> = emptyList(), onClick:(()->Unit)?=null,
-    onDrag:((Int,Int)->Unit)?=null, twoAxisDrag:Boolean=false, joined:Boolean=false,
-    artwork:(DrawScope.()->Unit)?=null, decoration:(DrawScope.()->Unit)?=null, animateState:Boolean=false, onDragPreview:((Offset?)->Unit)?=null, dragKey:Any?=null) {
+    onDrag:((Offset)->Unit)?=null, joined:Boolean=false,
+    artwork:(DrawScope.()->Unit)?=null, decoration:(DrawScope.()->Unit)?=null, animateState:Boolean=false, onDragPreview:((Offset?)->Unit)?=null, onDragPress:(()->Unit)?=null, dragKey:Any?=null) {
     val skin = LocalBoardSkin.current
     val fill = if (animateState) boardColor(background).value else background
+    val press by rememberUpdatedState(onDragPress)
     val drag by rememberUpdatedState(onDrag)
     val preview by rememberUpdatedState(onDragPreview)
     val clickable=if(onClick!=null) Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick) else Modifier
-    val dragModifier = if(onDrag==null) Modifier else Modifier.pointerInput(enabled,side,twoAxisDrag,dragKey) {
-        var distance=Offset.Zero
-        detectDragGestures(onDragStart={distance=Offset.Zero; if(enabled) preview?.invoke(Offset.Zero)},onDragCancel={preview?.invoke(null)},onDragEnd={
-            if(enabled) {
-                val unit=side.toPx()
-                val dx=if(twoAxisDrag||abs(distance.x)>=abs(distance.y)) (distance.x/unit).roundToInt() else 0
-                val dy=if(twoAxisDrag||abs(distance.y)>abs(distance.x)) (distance.y/unit).roundToInt() else 0
-                if(dx!=0||dy!=0) drag?.invoke(dx,dy)
-            }
-            preview?.invoke(null)
-        }) { change,amount -> if(enabled && drag!=null) { change.consume();distance+=amount; preview?.invoke(distance / side.toPx()) } }
+    val dragModifier = if (onDrag == null || !enabled) Modifier else Modifier.pointerInput(side, dragKey) {
+        val unit = side.toPx()
+        var gesturePreview: ((Offset?) -> Unit)? = null
+        boardDrag(onPress = {
+            // Cancellation must release the piece that received down, including after a board replacement.
+            gesturePreview = preview
+            press?.invoke()
+        }, preview = { distance -> gesturePreview?.invoke(distance?.div(unit)) },
+            drop = { distance -> drag?.invoke(distance / unit) })
     }
     Box(Modifier.size(side).testTag(tag).semantics(mergeDescendants=true) {
         contentDescription=description;this.selected=selected;customActions=actions

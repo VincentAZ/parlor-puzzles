@@ -1,9 +1,10 @@
 # Board motion and completion
 
 Board presentation uses 140 ms eased transitions. The engine and repository still
-commit a complete move, its counters and its reversible history in one transaction
-before the renderer receives the new board. Animation values are display state;
-they do not change the saved position, scoring, hints or rewards.
+commit a complete move, its counters and its reversible history in one transaction.
+The piece can settle into its legal destination while the save completes. A failed
+save returns the piece to its committed position. Animation values are display state;
+they do not change the saved position, scoring or rewards.
 
 Traffic Jam, Sliding Tiles, Block Escape, Hanoi and Crossings interpolate piece
 positions. Sliding tiles cross row boundaries in one drawing plane, and all cells
@@ -11,8 +12,7 @@ of a block follow the same position. The planning overviews for Traffic Jam,
 Tiles, Blocks and Box Pusher follow the same display coordinates as the interaction
 view. Photo crops remain attached to tile identities. Jugs interpolate their fill
 levels; pancakes move to their new stack positions. Switch Grid colors, pegs and
-chess markers use short visual transitions. Descriptions and counters always
-describe the committed state.
+chess markers use short visual transitions. Score and move counters update when the save completes.
 
 Box Pusher walking follows the engine's verified floor path around corners.
 An interrupted undo follows the known corridor in reverse or rejoins the next
@@ -21,11 +21,17 @@ their visual identities. Unrelated snapshots that cannot establish a single move
 snap to the committed state.
 
 Traffic Jam, Sliding Tiles, Block Escape and Hanoi accept input during settling.
-Dragging uses immediate presentation coordinates, with one committed move on
-release. Sliding pieces stay within their unobstructed legal range; cancellation
-and pause discard the preview. Legal destinations are highlighted during a drag
-(including peg jumps), using only immediate movement rules, never solver results
-or reference solutions. Queens, Knight and other deduction controls gain no new
+Touching a settling car, tile, block or disk catches it at its visible position.
+The piece follows the finger and starts its release animation from the last held
+frame. Reversing at an obstacle takes effect on the first reverse movement.
+A tapered trail follows the piece and fades while the finger is still.
+
+Corner marks show the selected landing cell or block footprint. Small finger
+movements at a boundary keep the current stop selected. At a clear exit, a short
+outward slide changes the marker to an arrow. Releasing commits the escape,
+and pulling back before release lets the piece stay on the board. Hanoi outlines
+the disk's seat on the legal peg under the finger. Peg Solitaire rings the hole
+that will accept the jump. Each drop commits at most one move. Queens, Knight and other deduction controls gain no new
 answer-revealing highlights. Box Pusher and Crossings retain their movement lock
 while their automatic paths finish. The shared Undo/Redo controls can interrupt movement; the display then
 tracks the latest committed board. Existing spatial coordinate conventions remain
@@ -36,7 +42,7 @@ their saved positions without replaying an earlier move.
 
 Reduce motion applies to all twelve renderers, tutorials and demonstrations.
 Enabling it during a transition finishes that transition immediately; subsequent
-board changes render directly. It also removes the completion delay and confetti.
+board changes render directly. It also removes drag trails, the completion delay and confetti.
 Demonstrations start paused with this preference; explicit stepping or Play still
 shows the verified sequence without sliding transitions.
 

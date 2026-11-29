@@ -1,0 +1,1 @@
+Puzzle pieces now follow your finger and settle into place when you release them. The play screen has simpler controls, and hints have been removed. You can still undo moves and watch solution demonstrations.

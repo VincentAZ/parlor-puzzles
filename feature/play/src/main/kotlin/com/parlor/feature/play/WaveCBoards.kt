@@ -4,6 +4,9 @@ import com.parlor.core.design.rememberDisplayFormats
 import com.parlor.core.design.LocalBoardSkin
 import com.parlor.core.design.roomTexture
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,13 +32,50 @@ import androidx.compose.ui.unit.sp
 import com.parlor.core.game.*
 import com.parlor.core.model.*
 
+private class PegLanding(val source: Int, val target: Int, release: Offset) {
+    val position = Animatable(release, Offset.VectorConverter)
+}
+
 @Composable
 internal fun PegBoardView(board:PegBoard,viewport:Viewport,enabled:Boolean,onViewport:(Viewport)->Unit,onMove:(Move)->Unit,onIllegal:()->Unit) {
     val skin = LocalBoardSkin.current
     val geometry=remember(board.layout) {pegGeometry(board.layout)}
     val selected=viewport.selectedId?.toIntOrNull()
     val legal=remember(board) {PegEngine.legalMoves(board).filterIsInstance<JumpPeg>()}
-    var dragged by remember(board, enabled) { mutableStateOf<Int?>(null) }
+    var dragged by remember(board, enabled, viewport) { mutableStateOf<Int?>(null) }
+    var hovered by remember(board, enabled, viewport) { mutableStateOf<JumpPeg?>(null) }
+    var displacement by remember(board, enabled, viewport) { mutableStateOf(Offset.Zero) }
+    val trail = rememberDragTrail(enabled, viewport)
+    val reduced = LocalReducedMotion.current
+    var landing by remember(board.layout, viewport.column, viewport.row, viewport.zoom, reduced) {
+        mutableStateOf<PegLanding?>(null)
+    }
+    fun center(index: Int): Offset {
+        val row = index / geometry.width
+        val inset = if (board.layout == PegLayout.TRIANGLE) (4 - row) / 2f else 0f
+        return Offset(index % geometry.width + inset + .5f, row + .5f)
+    }
+    val jumpsBySource = remember(legal) { legal.groupBy { it.from } }
+    fun landingAt(index: Int, distance: Offset): JumpPeg? {
+        val point = center(index) + distance
+        val closest = jumpsBySource[index]?.minByOrNull { (center(it.to) - point).getDistanceSquared() }
+        return closest?.takeIf { (center(it.to) - point).getDistanceSquared() <= .75f * .75f }
+    }
+    LaunchedEffect(landing) {
+        landing?.let { flight ->
+            flight.position.animateTo(center(flight.target), tween(BoardMotionMillis))
+            landing = null
+        }
+    }
+    val floatingPeg: @Composable BoxScope.(Dp, Int, Int) -> Unit = { side, column, row ->
+        val source = dragged
+        val flight = landing
+        if (source != null || flight != null) Canvas(Modifier.matchParentSize().zIndex(3f)) {
+            val position = if (source != null) center(source) + displacement else requireNotNull(flight).position.value
+            val point = (position - Offset(column.toFloat(), row.toFloat())) * side.toPx()
+            drawCircle(skin.ink, side.toPx() * .28f, point)
+        }
+    }
     val occupancy = geometry.holes.sorted().associateWith { index -> key(index) { boardAmount(if (index in board.pegs) 1f else 0f) } }
     val cell:@Composable (Int,Dp)->Unit = {index,side ->
         if(index !in geometry.holes) Spacer(Modifier.size(side))
@@ -46,18 +88,34 @@ internal fun PegBoardView(board:PegBoard,viewport:Viewport,enabled:Boolean,onVie
             PlanningCell("peg-$index",side,desc,"",skin.wood,enabled,selected==index || legal.any { it.from==dragged && it.to==index },actions,
                 onClick={if(occupied) onViewport(viewport.copy(selectedId=if(selected==index) null else index.toString()))
                     else if(selected!=null) onMove(JumpPeg(selected,index)) else onIllegal()},
-                onDrag=if(occupied) ({dx,dy ->
-                    // Triangular rows are offset by half a cell in the full-board view.
-                    val x=index%geometry.width+dx+if(board.layout==PegLayout.TRIANGLE) dy/2 else 0
-                    val y=index/geometry.width+dy
-                    if(x in 0 until geometry.width&&y in 0 until geometry.height) onMove(JumpPeg(index,y*geometry.width+x)) else onIllegal()
-                }) else null,twoAxisDrag=board.layout==PegLayout.TRIANGLE, dragKey=board,
-                onDragPreview={ dragged=if(it==null) null else index },
+                onDrag=if(occupied) ({ distance ->
+                    val point = center(index) + distance
+                    val move = legal.filter { it.from == index }.minByOrNull { (center(it.to) - point).getDistanceSquared() }
+                    val destination = move?.takeIf { (center(it.to) - point).getDistance() <= .75f }
+                    if (!reduced) landing = PegLanding(index, destination?.to ?: index, point)
+                    if (destination != null) onMove(destination)
+                    else if (distance.getDistance() >= .75f) onIllegal()
+                }) else null, dragKey=board,
+                onDragPreview={ distance ->
+                    if (distance != null) {
+                        if (dragged == null) landing = null
+                        trail?.add(center(index) + displacement, center(index) + distance)
+                        hovered = landingAt(index, distance)
+                    } else {
+                        if (dragged == index && landing == null && !reduced) landing = PegLanding(index, index, center(index) + displacement)
+                        hovered = null
+                    }
+                    dragged = if (distance == null) null else index
+                    displacement = distance ?: Offset.Zero
+                },
                 artwork={
                     val radius=this.size.minDimension*.28f
                     drawCircle(skin.ink,radius,center,style=Stroke(1.5.dp.toPx()))
-                    drawCircle(skin.ink,radius,center,alpha=occupancy.getValue(index).value)
+                    if (dragged != index && landing?.source != index && landing?.target != index) {
+                        drawCircle(skin.ink,radius,center,alpha=occupancy.getValue(index).value)
+                    }
                     if(index==board.goal) drawCircle(skin.ink,radius*1.35f,center,style=Stroke(2.dp.toPx()))
+                    if (hovered?.to == index) drawCircle(skin.target, radius * 1.55f, center, style = Stroke(3.dp.toPx()))
                 })
         }
     }
@@ -66,11 +124,15 @@ internal fun PegBoardView(board:PegBoard,viewport:Viewport,enabled:Boolean,onVie
             // Fifteen triangular holes fit the minimum supported 320-dp layout at full target size.
             val side=minOf(maxWidth/5,64.dp).coerceAtLeast(48.dp)
             BoardCoordinates {
-                Column(Modifier.align(Alignment.Center)) {
-                    for(row in 0..4) Row {
-                        Spacer(Modifier.width(side*(4-row)/2))
-                        for(column in 0..row) cell(row*5+column,side)
+                Box(Modifier.align(Alignment.Center).size(side * 5).singlePointerBoard().clipToBounds()) {
+                    Column {
+                        for(row in 0..4) Row {
+                            Spacer(Modifier.width(side*(4-row)/2))
+                            for(column in 0..row) cell(row*5+column,side)
+                        }
                     }
+                    DragTrailLayer(trail, Modifier.matchParentSize()) { it * side.toPx() }
+                    floatingPeg(side, 0, 0)
                 }
             }
         } else PlanningGrid(geometry.width,geometry.height,viewport,onViewport,"pegs",overview={index,origin,unit ->
@@ -80,7 +142,7 @@ internal fun PegBoardView(board:PegBoard,viewport:Viewport,enabled:Boolean,onVie
                 drawCircle(skin.ink,unit*.32f,center,alpha=occupancy.getValue(index).value)
                 if(index==board.goal) drawCircle(skin.ink,unit*.45f,center,style=Stroke(unit*.08f))
             }
-        },cellContent=cell)
+        }, trail=trail, overlay=floatingPeg, cellContent=cell)
         Text(stringResource(R.string.play_peg_controls))
         if(selected!=null) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             legal.filter {it.from==selected}.forEach {move ->

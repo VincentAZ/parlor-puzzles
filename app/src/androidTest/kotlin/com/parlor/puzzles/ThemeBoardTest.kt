@@ -94,7 +94,7 @@ class ThemeBoardTest {
         compose.setContent { if (visible) ParlorTheme(RoomTheme.displayed(theme.id, pro), dark) {
             Surface {
                 vm = viewModel(factory = PlayViewModel.factory(level, repo))
-                PlayScreen(vm, PlayerSettings(sfxVolume = 0f, reduceMotion = true), 3, false,
+                PlayScreen(vm, PlayerSettings(sfxVolume = 0f, reduceMotion = true), false,
                     app.feedback, {}, null, pro = pro, externalPause = pause)
             }
         } }

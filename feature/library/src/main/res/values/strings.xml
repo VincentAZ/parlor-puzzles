@@ -65,7 +65,7 @@
     <string name="library_onboarding_2_title">Make room, one move at a time.</string>
     <string name="library_onboarding_2_body">In Traffic Jam, slide pieces along their rows or columns to open a path for the terracotta piece.</string>
     <string name="library_onboarding_3_title">Come and go.</string>
-    <string name="library_onboarding_3_body">Your board is saved after every move. Undo freely, ask for a hint, or return another day.</string>
+    <string name="library_onboarding_3_body">Your board is saved after every move. Undo freely or return another day.</string>
     <string name="library_continue_label">Continue</string>
     <string name="library_begin">Step inside</string>
     <string name="library_onboarding_step">%1$d of %2$d</string>
@@ -94,7 +94,7 @@
     <string name="library_all_progress">all progress</string>
     <string name="library_reset_body">Clear saved boards, campaign bests, daily scores and play time for this selection.</string>
     <string name="library_reset_preserved">Your streaks, achievements, settings and saved photos stay.</string>
-    <string name="library_reset_allowances">All puzzles and unlimited hints remain available for free.</string>
+    <string name="library_reset_allowances">All puzzles remain available for free.</string>
     <string name="library_reset_busy">Resetting progress…</string>
     <string name="library_reset_error">Progress could not be reset. Nothing was changed. Please try again.</string>
     <string name="library_reset_confirm">Reset progress</string>

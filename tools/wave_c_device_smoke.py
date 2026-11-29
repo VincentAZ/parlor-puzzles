@@ -88,7 +88,7 @@ def main():
         results.append({'puzzle':puzzle,'level':level['id'],'tutorial':'passed',
                         'committed_board_and_counters_after_force_stop':'passed','screenshot':f'{short}.png'})
         print(f'PASS: {title} tutorial, committed board/counters and force-stop/resume.',flush=True)
-        d.adb('shell','input','keyevent','KEYCODE_BACK');tap(text='Save and leave')
+        d.adb('shell','input','keyevent','KEYCODE_BACK')
         d.adb('shell','input','swipe','30','700','30','1850','350')
     (d.OUT/'installed-smoke.json').write_text(json.dumps({
         'recorded_at_utc':datetime.now(timezone.utc).isoformat(),'package':d.PACKAGE,

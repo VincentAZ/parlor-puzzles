@@ -31,8 +31,8 @@ android {
         applicationId = "com.parlor.puzzles"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Network-dependent SDK qualification runs explicitly in a fresh process; ordinary tests stay deterministic.
         buildConfigField("boolean", "CRASH_REPORTING_ENABLED", "false")

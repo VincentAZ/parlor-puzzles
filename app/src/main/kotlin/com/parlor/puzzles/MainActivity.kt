@@ -268,7 +268,7 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
                 return@composable
             }
             val vm: PlayViewModel = viewModel(viewModelStoreOwner = entry, factory = PlayViewModel.factory(level, app.progress, date))
-            PlayScreen(vm, preferences, player.ledger.dailyHints + player.ledger.earnedHints,
+            PlayScreen(vm, preferences,
                 dailies.any { it.record.date == date && it.record.completions > 0 }, app.feedback,
                 onLeave = { nav.popBackStack() }, onNext = null, pro = true,
                 onResultsBack = {
@@ -298,7 +298,7 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
                 .dropWhile { it.id != level.id }.drop(1).firstOrNull()?.takeIf {
                     Progression.access(it, content.levels, bests, true, player.ledger.temporaryUnlocks[it.id], System.currentTimeMillis()) == Access.AVAILABLE
                 }
-            PlayScreen(vm, preferences, player.ledger.dailyHints + player.ledger.earnedHints,
+            PlayScreen(vm, preferences,
                 bests.any { it.levelId == level.id }, app.feedback,
                 onLeave = { nav.popBackStack() }, onNext = next?.let { nextLevel -> {
                     nav.navigate("play/${nextLevel.id}") { popUpTo("play/{levelId}") { inclusive = true } }

@@ -20,7 +20,7 @@
     <string name="photos_confirm_body">All puzzle and local recovery photo copies will be removed, including any previous damaged save kept during recovery. Your current boards keep their moves and scores and return to default artwork. Original photos and backup files you already exported are unchanged.</string>
     <string name="database_restore_title">Restore this backup?</string>
     <string name="database_restore_detail">This backup will become your active progress and settings. The damaged save will be kept privately on this device. Only one previous damaged save is kept; an earlier recovery copy may be replaced.</string>
-    <string name="database_restore_claims">Saved reward limits, used hints and completion claims are retained. Some unfinished attempts may be omitted and hint balances may be lower than the backup shows. Hints and every feature remain free. Your reminder choices stay unchanged.</string>
+    <string name="database_restore_claims">Saved rewards and completion claims are retained. Some unfinished attempts may be omitted. Your reminder choices stay unchanged.</string>
     <string name="database_restore_confirm">Restore backup</string>
     <string name="database_restore_pro">Backup restoration is free and needs no store connection.</string>
     <string name="database_restore_safeguards">The separate reward safeguards could not be read. A backup cannot be restored safely without them. The saved files have been kept. Try again after checking storage, or update Parlor if this save came from a newer version.</string>

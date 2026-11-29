@@ -1,6 +1,6 @@
 # Free edition — October 27, 2026
 
-All existing features are free in debug and release: every bundled puzzle and difficulty, six palettes, custom photo tiles, manual backup/restore, damaged-database recovery, attempt details, demonstrations, unlimited hints, and unlimited scored Daily retries.
+All existing features are free in debug and release: every bundled puzzle and difficulty, six palettes, custom photo tiles, manual backup/restore, damaged-database recovery, attempt details, demonstrations, and unlimited scored Daily retries.
 
 The app does not initialize an ad, consent, or billing SDK. Their dependencies, Android adapters, ad test build, purchase screens, banner placements, interstitials, rewarded offers, and upgrade navigation are removed. No Play key, product ID, or AdMob configuration is required.
 
@@ -8,9 +8,9 @@ The app does not initialize an ad, consent, or billing SDK. Their dependencies, 
 
 Keep the application ID and signing identity when updating an installed copy. Room tables and serialized IDs remain compatible. Older fields such as `proVariant`, `DailyEligibility.PRO`, earned credits and ad-history records remain readable so an update does not discard saves or backups. They no longer grant or restrict current feature access. The legacy `PRO` Daily value means an unlimited scored retry in saved data, available to everyone.
 
-Several internal function signatures retain a legacy `pro` argument for existing tests and callers. The current access, theme, hint and Daily policies ignore it: even `false`, an exhausted balance, an expired temporary unlock or a missing Play installation cannot lock a feature. No purchase data is needed to restore progress.
+Several internal function signatures retain a legacy `pro` argument for existing tests and callers. The current access, theme and Daily policies ignore it: even `false`, an exhausted balance, an expired temporary unlock or a missing Play installation cannot lock a feature. No purchase data is needed to restore progress.
 
-Normal puzzle rules remain: hints affect scoring, photo storage is bounded, history retains its documented window, and reference solutions and save validation still apply.
+Normal puzzle rules remain: photo storage is bounded, history retains its documented window, and reference solutions and save validation still apply.
 
 ## Release readiness
 
@@ -36,7 +36,7 @@ a release; those steps still happen in Play Console.
 
 ## Verification
 
-Run JVM tests for model/game/progress, both catalog verifiers, app unit tests and debug/release builds. On a device, run the retained instrumentation tests and verify all themes, photos, history, backup/restore, repeated hints and scored Daily retries. `FreeAccessTest` covers exhausted legacy allowances and formerly paid tiers; `FreeEditionTest` covers app navigation and absence of billing/advertising permissions.
+Run JVM tests for model/game/progress, both catalog verifiers, app unit tests and debug/release builds. On a device, run the retained instrumentation tests and verify all themes, photos, history, backup/restore, direct Back and Restart controls and scored Daily retries. `FreeAccessTest` covers exhausted legacy allowances and formerly paid tiers; `FreeEditionTest` covers app navigation and absence of billing/advertising permissions.
 
 Earlier documents describing Pro purchases, ad consent or reward limits are historical design records. This file and the root README define the current product behavior.
 

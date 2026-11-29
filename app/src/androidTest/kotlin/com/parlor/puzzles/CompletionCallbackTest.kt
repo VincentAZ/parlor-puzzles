@@ -30,7 +30,7 @@ class CompletionCallbackTest {
         compose.setContent {
             ParlorTheme {
                 val vm: PlayViewModel = viewModel(factory = PlayViewModel.factory(level, app.progress))
-                PlayScreen(vm, PlayerSettings(sfxVolume = 0f, haptics = false, reduceMotion = false), 3, false,
+                PlayScreen(vm, PlayerSettings(sfxVolume = 0f, haptics = false, reduceMotion = false), false,
                     app.feedback, onLeave = {}, onNext = null,
                     onCompleted = { callbacks++ })
             }

@@ -103,7 +103,6 @@ def main():
                         'committed_board_and_counters_after_force_stop': 'passed', 'screenshot': f'{short}.png'})
         print(f'PASS: {title} tutorial, committed board/counters and force-stop/resume.', flush=True)
         d.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        tap(text='Save and leave')
         d.adb('shell', 'input', 'swipe', '540', '700', '540', '1850', '350')
     apk = d.ROOT / 'app/build/outputs/apk/debug/app-debug.apk'
     (d.OUT / 'installed-smoke.json').write_text(json.dumps({

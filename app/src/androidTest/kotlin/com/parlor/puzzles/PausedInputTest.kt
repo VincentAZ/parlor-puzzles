@@ -38,7 +38,7 @@ class PausedInputTest {
             runBlocking { db.progress().saveAttempt(before.copy(json = "{truncated")) }
             compose.waitUntil(10_000) { vm.state.value.error && vm.state.value.paused }
             assertEquals(board, vm.state.value.attempt!!.board)
-            compose.runOnIdle { vm.move(level.reference.first()); vm.undo(); vm.hint() }
+            compose.runOnIdle { vm.move(level.reference.first()); vm.undo() }
             assertEquals(0, vm.state.value.attempt!!.scoredMoves)
             assertEquals("{truncated", runBlocking { db.progress().attempt(before.id)!!.json })
             runBlocking { db.progress().saveAttempt(before) }
@@ -54,7 +54,7 @@ class PausedInputTest {
         }
     }
 
-    @Test fun aPauseInvalidatesQueuedInputAndStopsMovesHintsAndTimeUntilResumed() {
+    @Test fun aPauseInvalidatesQueuedInputAndStopsMovesAndTimeUntilResumed() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ParlorApplication
         val db = Room.inMemoryDatabaseBuilder(app, ParlorDatabase::class.java).build()
         val repo = ProgressRepository(db)
@@ -69,7 +69,7 @@ class PausedInputTest {
         compose.setContent {
             if (visible.value) ParlorTheme {
                 vm = viewModel(factory = PlayViewModel.factory(level, repo))
-                PlayScreen(vm, PlayerSettings(), 3, false, app.feedback, onLeave = {}, onNext = null)
+                PlayScreen(vm, PlayerSettings(), false, app.feedback, onLeave = {}, onNext = null)
             }
         }
         try {
@@ -91,7 +91,7 @@ class PausedInputTest {
             val baseline = runBlocking { repo.observeAttempt(vm.state.value.attempt!!.id).first()!! }
             val hints = runBlocking { repo.player.first().ledger.dailyHints }
             compose.runOnIdle {
-                vm.move(level.reference[1]); vm.undo(); vm.redo(); vm.hint()
+                vm.move(level.reference[1]); vm.undo(); vm.redo()
                 vm.viewport(Viewport(selectedId = "B"))
             }
             Thread.sleep(250)
