@@ -1,5 +1,7 @@
 package com.parlor.feature.library
 
+import com.parlor.core.design.GameBackTitle
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,8 +50,7 @@ fun ThemesScreen(settings: PlayerSettings, pro: Boolean, systemDark: Boolean,
     val displayed = RoomTheme.displayed(settings.theme, true)
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.library_back)) }
-        Text(stringResource(R.string.library_themes), style = MaterialTheme.typography.headlineLarge)
+        GameBackTitle(stringResource(R.string.library_themes), stringResource(R.string.library_back), onBack)
         Text(stringResource(R.string.library_themes_body))
         Text(stringResource(R.string.library_appearance), style = MaterialTheme.typography.titleLarge)
         Column(Modifier.selectableGroup()) {

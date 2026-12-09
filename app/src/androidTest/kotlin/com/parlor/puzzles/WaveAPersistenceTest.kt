@@ -74,20 +74,22 @@ class WaveAPersistenceTest {
         assertEquals(4, repository.completionCount.first())
     }
 
-    @Test fun fourPegDailyIsFreeAndItsProgressDoesNotOpenTheCampaignVariant() = runBlocking {
+    @Test fun fourPegDailyIsFreeAndItsProgressStaysSeparateFromTheCampaignVariant() = runBlocking {
         pro = false
         val level = catalog.levels.single { it.id == "hanoi-011" }
         repository.configure(catalog, DailySchedule(listOf(ScheduleEpoch(9, date, listOf(LevelRef(level.id, level.revision))))))
-        try { repository.startOrResume(level); fail("Campaign variant requires Pro") } catch (_: AccessDenied) { }
         val daily = repository.startDaily()
         assertEquals(DailyEligibility.FIRST_COMPLETION, daily.attempt.dailyEligibility)
         level.reference.forEach { assertNotNull(repository.move(level, daily.attempt.id, it, 0)) }
         assertEquals(3, repository.dailies.first().single().record.best!!.stars)
         assertTrue(repository.bests.first().isEmpty())
-        assertEquals(DailyEligibility.PRACTICE, repository.startDaily().attempt.dailyEligibility)
-        try { repository.startOrResume(level); fail("Daily must not unlock campaign") } catch (_: AccessDenied) { }
-        pro = true
-        assertEquals(level.initial, repository.startOrResume(level).board)
+        // Every feature is free now: a repeat is a scored retry and the campaign variant needs no purchase.
+        assertEquals(DailyEligibility.PRO, repository.startDaily().attempt.dailyEligibility)
+        val campaign = repository.startOrResume(level)
+        assertEquals(AttemptMode.CAMPAIGN, campaign.mode)
+        // The daily result did not carry over: the campaign variant starts unsolved from its first position.
+        assertEquals(level.initial, campaign.board)
+        assertTrue(repository.bests.first().isEmpty())
     }
 
     @Test fun contentUpgradePreservesTheOldDailyEpochAndAddsAllFiveFamilies() {

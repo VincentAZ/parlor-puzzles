@@ -2,8 +2,12 @@ package com.parlor.puzzles
 
 import android.content.res.Configuration
 import android.os.LocaleList
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -20,7 +24,7 @@ import com.parlor.core.data.*
 import com.parlor.core.model.*
 import com.parlor.core.platform.reminders.*
 import com.parlor.feature.library.*
-import com.parlor.feature.play.TrafficBoard
+import com.parlor.feature.play.PuzzleBoard
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -90,15 +94,22 @@ class LocalePresentationTest {
         assertEquals(1234, preview.levels)
     }
 
-    @Test fun trafficDestinationDigitsRefreshWhileStoredCoordinatesStayCanonical() {
-        var viewport by mutableStateOf(Viewport(selectedId = "A"))
+    @Test fun trafficMoveLabelDigitsRefreshWhileStoredCoordinatesStayCanonical() {
         var move: Move? = null
-        show { TrafficBoard(TrafficJamBoard(pieces = listOf(TrafficPiece("A", 0, 2, 2, Axis.HORIZONTAL))), viewport, true,
-            { viewport = it }, { move = it }) }
-        compose.onNodeWithTag("destination-A-1").assertTextEquals("٢").assertHeightIsAtLeast(48.dp)
+        show { Box(Modifier.fillMaxSize().padding(16.dp)) {
+            PuzzleBoard(TrafficJamBoard(pieces = listOf(TrafficPiece("A", 0, 2, 2, Axis.HORIZONTAL))), true, { move = it })
+        } }
+        // Destination buttons are gone; the digits a player meets are in each piece's spoken moves.
+        fun moves() = compose.onNodeWithTag("piece-A").assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.onNodeWithTag("piece-A").assert(hasContentDescription("Piece A, horizontal, row ٣, column ١, length ٢"))
+        assertEquals(1, moves().count { it.label == "Move piece A to column ٢" })
+        assertTrue(moves().none { it.label == "Move piece A to column 2" })
         compose.runOnIdle { language = "de-DE" }
-        compose.onNodeWithTag("destination-A-1").assertTextEquals("2").performClick()
-        compose.runOnIdle { assertEquals(Translate("A", 1), move); assertEquals("A", viewport.selectedId) }
+        compose.onNodeWithTag("piece-A").assert(hasContentDescription("Piece A, horizontal, row 3, column 1, length 2"))
+        val german = moves()
+        assertTrue(german.none { it.label == "Move piece A to column ٢" })
+        compose.runOnIdle { assertTrue(german.single { it.label == "Move piece A to column 2" }.action()) }
+        compose.runOnIdle { assertEquals(Translate("A", 1), move) }
     }
 
     @Test fun fractionalProgressUsesTheResourceDecimalSeparator() {

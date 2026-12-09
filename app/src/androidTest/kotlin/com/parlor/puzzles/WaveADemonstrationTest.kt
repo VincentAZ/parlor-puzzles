@@ -1,6 +1,9 @@
 package com.parlor.puzzles
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,26 +28,49 @@ class WaveADemonstrationTest {
         compose.setContent { ParlorTheme { key(selected.id) { DemonstrationScreen(selected, PlayerSettings(reduceMotion = true), {}) } } }
         for (level in levels) {
             compose.runOnIdle { selected = level }
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Step 0 of ${level.reference.size}").fetchSemanticsNodes().isNotEmpty() }
-            val tag = when (level.puzzle) {
-                Puzzle.SLIDING_TILES -> "tile-0"
-                Puzzle.BLOCK_ESCAPE -> "block-cell-0"
-                Puzzle.BOX_PUSHER -> "worker-UP"
-                Puzzle.PEG_SOLITAIRE -> "peg-${(level.initial as PegBoard).pegs.first()}"
-                Puzzle.QUEENS -> "queen-0"
-                Puzzle.KNIGHTS_TOUR -> "knight-0"
-                Puzzle.CROSSINGS -> "actor-G"
-                Puzzle.HANOI -> "hanoi-peg-0"
-                Puzzle.SWITCH_GRID -> "switch-cell-0"
-                Puzzle.WATER_JUGS -> "jug-0"
-                Puzzle.PANCAKE_FLIP -> "flip-confirm"
-                else -> error("Wave A")
+            compose.waitUntil(10_000) { step(0, level.reference.size) }
+            // The piece the solution moves first: a playable board would accept a move on it.
+            val first = level.reference.first()
+            val tags = when (val board = level.initial) {
+                is TilesBoard -> listOf("tile-${(first as SlideTile).tile}")
+                is BlockEscapeBoard -> listOf("block-${(first as SlideBlock).id}")
+                is BoxPusherBoard -> listOf("box-cell-${board.worker}", "box-cell-${board.floor.first { it != board.worker }}")
+                is PegBoard -> listOf("peg-${(first as JumpPeg).from}")
+                is QueensBoard -> listOf("queen-0")
+                is KnightBoard -> listOf("knight-0")
+                is CrossingBoard -> listOf("actor-${board.actors.first().id}", "cross-confirm")
+                is HanoiBoard -> listOf("hanoi-peg-${(first as TransferDisk).from}")
+                is SwitchBoard -> listOf("switch-cell-0")
+                is JugsBoard -> listOf("jug-0", "jug-fill-0")
+                is PancakeBoard -> listOf("flip-${(first as FlipPrefix).count}")
+                is TrafficJamBoard -> error("Wave A")
             }
-            compose.onNodeWithTag(tag).assertIsNotEnabled()
-            repeat(level.reference.size) { compose.onNodeWithText("Next step").performScrollTo().performClick() }
+            tags.forEach { assertRefusesInput(it) }
+            repeat(level.reference.size) { compose.onNodeWithTag("demo-next").performClick() }
+            assertTrue(step(level.reference.size, level.reference.size))
+            compose.onNodeWithTag("demo-next").assertIsNotEnabled()
             compose.onNodeWithText("The demonstration is complete. Return to try your own approach.").assertExists()
         }
         assertEquals(saved, runBlocking { Triple(app.progress.player.first(), app.progress.history.first(), app.progress.bests.first()) })
         assertEquals(completions, runBlocking { app.progress.completionCount.first() })
+    }
+
+    private fun step(position: Int, last: Int) =
+        compose.onAllNodes(hasTestTag("demo-step") and hasContentDescription("Step $position of $last")).fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * A replay still describes its pieces to assistive technology. It must not act on them:
+     * the control is disabled, or every action it offers is refused.
+     */
+    private fun assertRefusesInput(tag: String) {
+        val config = compose.onNodeWithTag(tag).fetchSemanticsNode().config
+        if (config.contains(SemanticsProperties.Disabled)) return
+        val tap = config.getOrNull(SemanticsActions.OnClick)?.action
+        val moves = config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertTrue("$tag offers nothing a replay could refuse", tap != null || moves.isNotEmpty())
+        compose.runOnUiThread {
+            if (tap != null) assertFalse("$tag accepted a tap during the replay", tap())
+            moves.forEach { assertFalse("$tag accepted: ${it.label}", it.action()) }
+        }
     }
 }

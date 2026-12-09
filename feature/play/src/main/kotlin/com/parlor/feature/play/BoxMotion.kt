@@ -62,7 +62,9 @@ internal fun workerPosition(board: BoxPusherBoard): State<Offset> {
             return@LaunchedEffect
         }
         activeRoute.value = remaining
-        animate(0f, 1f, animationSpec = tween(BoardMotionMillis, easing = FastOutSlowInEasing)) { fraction, _ ->
+        // A long walk takes a little longer than a single step, but never drags.
+        val steps = remaining.zipWithNext { a, b -> (b - a).getDistance() }.sum()
+        animate(0f, 1f, animationSpec = tween((90 * steps).toInt().coerceIn(BoardMotionMillis, 420), easing = FastOutSlowInEasing)) { fraction, _ ->
             position.value = pointOnRoute(remaining, fraction)
         }
         position.value = target

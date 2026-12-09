@@ -41,3 +41,37 @@ Run JVM tests for model/game/progress, both catalog verifiers, app unit tests an
 Earlier documents describing Pro purchases, ad consent or reward limits are historical design records. This file and the root README define the current product behavior.
 
 Local results are recorded in [Free edition validation](FREE_EDITION_VALIDATION.md).
+
+### Version 0.3.0 (December 9, 2026)
+
+0.3.0 replaces the player-facing screens (see [Play feel](MOTION.md) and [Home](HOME.md)). Engines,
+scoring, the Room schema and the save and backup formats are unchanged, and the application ID and
+signing identity are the same, so it installs as an update.
+
+Checked on the API 36 emulator:
+
+- JVM tests for model, game, progress, data, design and platform: 120 passed.
+- Both catalog verifiers: 56 levels.
+- Instrumented suite (`:app:connectedDebugAndroidTest`): 148 tests. The full run passed 147; the one
+  failure was a test assertion about the pause card, corrected and re-run on its own (3 of 3).
+  Every test that drove a screen was rewritten for the touch controls. Tests of things removed on
+  purpose (the magnifier and its pan controls, destination button lists, the drag trail, saved
+  selection, the onboarding pages, the difficulty jump dialog, the Music slider, the 48 dp minimum
+  cell) were ported to their replacement or dropped.
+- Eight tests were already failing in 0.2.1 because they still expected paid gating that the free
+  edition removed (backup and restore gating, campaign access expiry, Daily practice eligibility).
+  They now assert the free behaviour, as do three Wave persistence tests with the same stale
+  expectation. The 0.2.1 baseline run stalled after 103 of its 147 tests, so the Tablet, Theme and
+  Wave classes have no baseline result.
+- The minified, signed release APK installed over a 0.2.0 release install, kept its unfinished
+  attempt, and a level was played to its results card.
+- `tools/device_smoke.py --reset`: first launch, the lesson, a committed drag, force-stop and resume.
+- By eye, in the light Linen room: all twelve boards, their lessons, results, pause, the solution
+  viewer, home, level select, daily list, progress and settings. In dark: home and nine of the boards.
+  Also a 360 x 640 dp phone with the largest boards, a 320 x 569 dp phone at 200% font, and a
+  1280 x 800 dp landscape tablet.
+
+Not checked: any physical device, TalkBack or Switch Access with a person, frame rate on a slow
+phone, sound latency, a foldable other than the simulated hinge in `FoldLayoutTest`, and the
+`benchmark` module, which compiles against the new flow but was not run.
+

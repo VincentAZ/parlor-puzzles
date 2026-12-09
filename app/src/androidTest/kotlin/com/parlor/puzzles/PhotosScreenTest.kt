@@ -85,7 +85,7 @@ class PhotosScreenTest {
         compose.onNodeWithTag("photos-delete").performScrollTo().performClick()
         compose.onNodeWithTag("photos-confirm").performClick()
         compose.onNodeWithText("Deleting saved photos…").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Back").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Back").performScrollTo().assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, back)
         pending.complete(Unit)
         compose.onNodeWithText("Saved photo copies deleted.").performScrollTo().assertIsDisplayed()

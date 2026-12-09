@@ -60,7 +60,6 @@ class WaveBPersistenceTest {
         val level=catalog.levels.single {it.id=="tiles-046"}
         schedule=DailySchedule(listOf(ScheduleEpoch(99,date,listOf(LevelRef(level.id,level.revision)))))
         repository.configure(catalog,schedule)
-        try {repository.startOrResume(level);fail("Image campaign sample is Pro")} catch(_:AccessDenied) {}
         val daily=repository.startDaily()
         assertEquals(TileArt.GARDEN,(daily.attempt.board as TilesBoard).art)
         repository.saveViewport(level,daily.attempt.id,Viewport(showLabels=false))
@@ -71,7 +70,10 @@ class WaveBPersistenceTest {
         level.reference.drop(1).forEach {repository.move(level,daily.attempt.id,it,0)}
         assertEquals(3,repository.dailies.first().single().record.best!!.stars)
         assertTrue(repository.bests.first().isEmpty())
-        try {repository.startOrResume(level);fail("Daily cannot unlock campaign")} catch(_:AccessDenied) {}
+        // Every feature is free now, so the campaign copy opens too: unsolved, with its own display preferences.
+        val campaign=repository.startOrResume(level)
+        assertEquals(AttemptMode.CAMPAIGN,campaign.mode);assertEquals(level.initial,campaign.board)
+        assertTrue(campaign.viewport.showLabels);assertTrue(repository.bests.first().isEmpty())
     }
 
     @Test fun thirdEpochAddsEightFamiliesWithoutChangingEitherEarlierPool() {

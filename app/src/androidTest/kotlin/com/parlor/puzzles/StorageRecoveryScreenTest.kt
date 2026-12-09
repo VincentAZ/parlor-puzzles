@@ -117,8 +117,9 @@ class StorageRecoveryScreenTest {
         compose.onNodeWithTag("database-restore-cancel").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(0, confirms)
         compose.onNodeWithTag("database-restore-choose").performScrollTo().performClick()
+        // The free edition: ownership never gates a restore.
         compose.runOnIdle { pro = false }
-        compose.onNodeWithTag("database-restore-confirm").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("database-restore-confirm").performScrollTo().assertIsEnabled()
         compose.runOnIdle { pro = true }
         compose.onNodeWithTag("database-restore-confirm").performScrollTo().assertHeightIsAtLeast(48.dp)
         capture("database-confirm-compact-200.png")
@@ -131,13 +132,13 @@ class StorageRecoveryScreenTest {
         capture("database-working-compact-200.png")
     }
 
-    @Test fun databaseRestoreExplainsMissingSafeguardsAndNeverOffersAFreeImport() {
+    @Test fun databaseRestoreExplainsMissingSafeguardsAndImportStaysFree() {
         var state by mutableStateOf(DatabaseRecoveryState())
         var pro by mutableStateOf(false)
         compose.setContent { ParlorTheme { Surface {
             DatabaseRecoveryScreen(state, pro, onRetry = {}, onClose = {}, onChoose = {}, onConfirm = {}, onDiscard = {})
         } } }
-        compose.onNodeWithTag("database-restore-choose").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("database-restore-choose").performScrollTo().assertIsEnabled()
         compose.onNodeWithTag("storage-retry").performScrollTo().assertIsEnabled()
         compose.runOnIdle { pro = true; state = DatabaseRecoveryState(DatabaseRecoveryPhase.ERROR, problem = DatabaseRecoveryProblem.SAFEGUARDS) }
         compose.onNodeWithTag("database-recovery-error").performScrollTo().assertIsDisplayed()

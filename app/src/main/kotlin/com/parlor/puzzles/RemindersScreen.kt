@@ -76,8 +76,7 @@ internal fun RemindersScreen(state: ReminderUiState, permissionAttempted: Boolea
     val editable = state.ready && !state.busy && !state.error
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
-        Text(stringResource(R.string.reminders_title), style = MaterialTheme.typography.headlineLarge)
+        com.parlor.core.design.GameBackTitle(stringResource(R.string.reminders_title), stringResource(R.string.back), onBack)
         Text(stringResource(R.string.reminders_body))
         if (!state.ready || state.busy) CircularProgressIndicator()
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(state.preferences.enabled,

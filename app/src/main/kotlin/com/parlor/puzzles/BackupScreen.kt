@@ -39,8 +39,7 @@ internal fun BackupScreen(state: BackupUiState, pro: Boolean, pickerError: Boole
     BackHandler(importing) { }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        TextButton(onClick = onBack, enabled = !importing, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
-        Text(stringResource(R.string.backup_title), style = MaterialTheme.typography.headlineLarge)
+        com.parlor.core.design.GameBackTitle(stringResource(R.string.backup_title), stringResource(R.string.back), onBack, enabled = !importing)
         Text(stringResource(R.string.backup_body))
         Text(stringResource(R.string.backup_private), style = MaterialTheme.typography.bodyLarge)
         if (state.busy) {

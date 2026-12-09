@@ -1,19 +1,25 @@
 package com.parlor.feature.play
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import com.parlor.core.design.GameMotion
 
+/** The beat between the last move landing and the results appearing. */
 internal const val BoardMotionMillis = 140
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
+/**
+ * Ambient motion (breathing goals, drifting water, marching chevrons) runs while the player
+ * is active and rests a few seconds after the last touch, so a board left alone while
+ * someone thinks draws nothing and costs no battery.
+ */
+internal val LocalBoardAwake = compositionLocalOf { true }
 
 /** Presentation values only. Engines, saved history and accessibility descriptions use the committed board. */
 @Composable
 internal fun boardPoint(target: Offset, immediate: Boolean = false): State<Offset> {
     val reduced = LocalReducedMotion.current || immediate
-    val animated = animateOffsetAsState(target, if (reduced) snap() else tween(BoardMotionMillis, easing = FastOutSlowInEasing), label = "board position")
+    val animated = animateOffsetAsState(target, if (reduced) snap() else GameMotion.settle(), label = "board position")
     // A preference change removes movement in this frame, including an already-running transition.
     return if (reduced) rememberUpdatedState(target) else animated
 }
@@ -22,7 +28,8 @@ internal fun boardPoint(target: Offset, immediate: Boolean = false): State<Offse
 internal class DraggablePoint(initial: Offset, private val immediateTarget: State<Offset?>) : State<Offset> {
     private val animation = Animatable(initial, Offset.VectorConverter)
     private var direct by mutableStateOf<Offset?>(null)
-    private var held by mutableStateOf(false)
+    var held by mutableStateOf(false)
+        private set
     var gestureRevision by mutableIntStateOf(0)
         private set
 
@@ -49,7 +56,7 @@ internal class DraggablePoint(initial: Offset, private val immediateTarget: Stat
         if (revision != gestureRevision) return
         direct = null
         if (immediateTarget.value != null) animation.snapTo(target)
-        else if (animation.value != target) animation.animateTo(target, tween(BoardMotionMillis, easing = FastOutSlowInEasing))
+        else if (animation.value != target) animation.animateTo(target, GameMotion.settle())
     }
 }
 
@@ -64,17 +71,33 @@ internal fun draggableBoardPoint(target: Offset): DraggablePoint {
 }
 
 @Composable
-internal fun boardAmount(target: Float): State<Float> {
+internal fun boardAmount(target: Float, spec: AnimationSpec<Float> = GameMotion.settle()): State<Float> {
     val reduced = LocalReducedMotion.current
-    val animated = animateFloatAsState(target, if (reduced) snap() else tween(BoardMotionMillis, easing = FastOutSlowInEasing), label = "board amount")
+    val animated = animateFloatAsState(target, if (reduced) snap() else spec, label = "board amount")
     return if (reduced) rememberUpdatedState(target) else animated
 }
 
+/** A value that jumps to 1 whenever [key] changes and relaxes back to 0: pops, bumps and flashes. */
 @Composable
-internal fun boardColor(target: Color): State<Color> {
+internal fun pulseOn(key: Any?, millis: Int = 320): State<Float> {
     val reduced = LocalReducedMotion.current
-    val animated = animateColorAsState(target, if (reduced) snap() else tween(BoardMotionMillis, easing = FastOutSlowInEasing), label = "board color")
-    return if (reduced) rememberUpdatedState(target) else animated
+    val pulse = remember { Animatable(0f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        if (first) { first = false; return@LaunchedEffect }
+        if (reduced) return@LaunchedEffect
+        pulse.snapTo(1f)
+        pulse.animateTo(0f, tween(millis, easing = FastOutSlowInEasing))
+    }
+    return pulse.asState()
+}
+
+/** A slow breathing value in 0..1 for hints and goals. Still under reduced motion. */
+@Composable
+internal fun breathing(millis: Int = 1100): State<Float> {
+    if (LocalReducedMotion.current || !LocalBoardAwake.current) return remember { mutableFloatStateOf(.6f) }
+    val transition = rememberInfiniteTransition(label = "breathing")
+    return transition.animateFloat(0f, 1f, infiniteRepeatable(tween(millis, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
 }
 
 /** Direct manipulation uses only immediate legal moves, never a solver or a reference path. */

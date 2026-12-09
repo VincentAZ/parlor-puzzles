@@ -164,11 +164,14 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
         return
     }
     if (content == null || preferences == null) {
-        FoldSafePane { Column(Modifier.safeDrawingPadding().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
+        // The opening moment is a title card, centred like the rest of the game.
+        FoldSafePane { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp, androidx.compose.ui.Alignment.CenterVertically),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.title_card), style = MaterialTheme.typography.displaySmall)
             if (loadError) {
-                Text(stringResource(R.string.open_error))
-                Button(onClick = { retries++ }) { Text(stringResource(R.string.retry)) }
+                Text(stringResource(R.string.open_error), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                com.parlor.core.design.GameButton(stringResource(R.string.retry), { retries++ })
             } else CircularProgressIndicator()
         } }
         return
@@ -251,7 +254,7 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
             val challenge = daily
             if (challenge == null) {
                 FoldSafePane { Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TextButton(onClick = { nav.popBackStack() }) { Text(stringResource(R.string.back)) }
+                    com.parlor.core.design.GameBackTitle(stringResource(R.string.daily_title), stringResource(R.string.back), { nav.popBackStack() })
                     if (error || expired) {
                         Text(stringResource(if (expired) R.string.daily_expired else R.string.open_error))
                         if (!expired) Button(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
@@ -276,6 +279,7 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
                     nav.popBackStack("library", false)
                 },
                 onDemonstrate = { nav.navigate("demonstration/daily/$date") },
+                onHowToPlay = { nav.navigate("tutorial/${level.puzzle.name}") },
                 onPhotoPro = {})
         }
         composable("tutorial/{puzzle}") { entry ->
@@ -303,6 +307,8 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
                 onLeave = { nav.popBackStack() }, onNext = next?.let { nextLevel -> {
                     nav.navigate("play/${nextLevel.id}") { popUpTo("play/{levelId}") { inclusive = true } }
                 } }, pro = true, onDemonstrate = { nav.navigate("demonstration/campaign/${level.id}") },
+                levelLabel = stringResource(R.string.level_caption, content.levelNumber(level), levelTierName(level.tier)),
+                onHowToPlay = { nav.navigate("tutorial/${level.puzzle.name}") },
                 onResultsBack = {
                     nav.getBackStackEntry("library").savedStateHandle["openDestination"] = "levels/${level.puzzle.name}"
                     nav.popBackStack("library", false)
@@ -318,3 +324,8 @@ private fun ParlorApp(app: ParlorApplication, activity: MainActivity) {
         }
     }
 }
+
+@Composable
+private fun levelTierName(tier: Tier): String = stringResource(when (tier) {
+    Tier.EASY -> R.string.tier_easy; Tier.MEDIUM -> R.string.tier_medium; Tier.HARD -> R.string.tier_hard; Tier.EXPERT -> R.string.tier_expert
+})

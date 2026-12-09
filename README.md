@@ -15,13 +15,13 @@
 
 <table>
 <tr>
-<td><img src="docs/screenshots/home-room.png" alt="A warm illustrated room with a Traffic Jam tabletop and Daily Challenge" width="300"></td>
-<td><img src="docs/screenshots/home-shelves-light.png" alt="Illustrated puzzle collections on light shelves" width="300"></td>
-<td><img src="docs/screenshots/home-shelves-dark.png" alt="Puzzle shelves in a dark room palette" width="300"></td>
+<td><img src="docs/screenshots/home-room.png" alt="Home: a Continue card for the level in progress, the Daily Challenge, and the puzzle shelf" width="300"></td>
+<td><img src="docs/screenshots/home-shelves-light.png" alt="The shelf of twelve puzzles, each shown as a miniature of its board" width="300"></td>
+<td><img src="docs/screenshots/home-shelves-dark.png" alt="The puzzle shelf in the dark Walnut room" width="300"></td>
 </tr>
 </table>
 
-A good puzzle needs space, a clear set of rules, and a satisfying moment when it clicks. Parlor Puzzles brings twelve families together with large touch targets, thoughtful tutorials, and a place for every move you make.
+A good puzzle needs space, a clear set of rules, and a satisfying moment when it clicks. Parlor Puzzles brings twelve families together as tactile boards you play by touch: drag a block, lift a disc, tap a lamp, pour one jug into another. The whole board is always on screen, a short hands-on lesson introduces each puzzle, and every move is saved.
 
 **No ads. No purchases. No subscriptions. No account.** All puzzle difficulties and variants, all six room palettes, photo tiles, backups, demonstrations, detailed history, and unlimited scored Daily retries are included. Nothing needs a store connection to unlock.
 
@@ -33,7 +33,7 @@ A good puzzle needs space, a clear set of rules, and a satisfying moment when it
 | --- | --- |
 | **Traffic Jam** | Make a path and slide the red piece to the exit. |
 | **Tower of Hanoi** | Move the tower without resting a larger disc on a smaller one. |
-| **Switch Grid** | Flip the right switches until every light is on. |
+| **Switch Grid** | Flip the right switches until every light is out. |
 | **Water Jugs** | Measure an exact amount with an unlikely set of containers. |
 | **Pancake Flip** | Put the stack in order using only flips from the top. |
 | **Sliding Tiles** | Settle the picture into place—or turn your own photo into a puzzle. |
@@ -48,16 +48,18 @@ Every bundled level includes a verified solution. Every family has an interactiv
 
 <table>
 <tr>
-<td><img src="docs/screenshots/board-traffic-jam-linen.png" alt="Traffic Jam board in Linen" width="300"></td>
-<td><img src="docs/screenshots/board-queens-walnut.png" alt="Queens board in dark Walnut" width="300"></td>
-<td><img src="docs/screenshots/board-pegs-walnut.png" alt="Peg Solitaire in dark Walnut" width="300"></td>
+<td><img src="docs/screenshots/board-traffic-jam-linen.png" alt="Traffic Jam: painted blocks in a wooden tray, with the way out on the right" width="300"></td>
+<td><img src="docs/screenshots/board-queens-walnut.png" alt="Queens in the dark Walnut room" width="300"></td>
+<td><img src="docs/screenshots/board-pegs-walnut.png" alt="Peg Solitaire in the dark Walnut room" width="300"></td>
 </tr>
 </table>
 
 ## Make yourself at home
 
+- **Play by touch.** Every piece moves under your finger: drag, tap, or swipe the thing itself. Nothing is picked from a list, and no board needs zooming or scrolling.
 - **Pick any puzzle.** All bundled levels, difficulty tiers, and former paid variants are available from the start.
-- **Try again.** Replay a scored Daily as often as you like, or watch its solution demonstration.
+- **Try again.** Replay a scored Daily as often as you like, or watch the solution step by step.
+- **Earn your stars.** Each level shows its three-star goal while you play, and the next level is one tap away when you solve it.
 - **Keep your place.** Moves, bests, attempts, and settings save locally. Leave halfway through a board and resume it later.
 - **Find your room.** Linen, Amber, Rose, Sage, Slate, and Walnut, each with light, dark, or device-controlled appearance.
 - **Make a picture personal.** Choose a photo for Sliding Tiles with Android’s photo picker; the app keeps a bounded local copy.
@@ -65,9 +67,9 @@ Every bundled level includes a verified solution. Every family has an interactiv
 - **Play comfortably.** Reduced motion, optional haptics and sound, large text, accessible home navigation, and layouts for phones, tablets, and foldables.
 - **Return when you want.** Optional Daily and streak reminders at a time you choose.
 
-<img src="docs/screenshots/tablet-play-landscape.png" alt="Landscape tablet with a puzzle board beside instructions, undo, redo, and restart" width="900">
+<img src="docs/screenshots/tablet-play-landscape.png" alt="Landscape tablet: Block Escape with the board beside its counters and controls" width="900">
 
-Screenshots show existing development builds. Some older captures and historical documents predate the free edition.
+Screenshots show version 0.3.0. Some historical documents under `docs/` describe earlier builds.
 
 ## Build and play
 

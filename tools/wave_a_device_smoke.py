@@ -2,8 +2,14 @@
 """Exercise four first visits and force-stop/resume on the isolated debug emulator.
 
 Requires adb on PATH. --reset erases only com.parlor.puzzles.debug test data.
+
+Superseded in 0.3.0: this script drives the earlier select-and-confirm controls, which no
+longer exist. The same journeys now run as instrumented tests with the touch controls
+(WaveAPlayLoopTest, WaveBPlayLoopTest, WaveCPlayLoopTest); tools/device_smoke.py remains
+the quick emulator check.
 """
 import argparse
+import sys
 import json
 import time
 import device_smoke as d
@@ -44,6 +50,7 @@ def move(action, flip_count=2):
 
 
 def main():
+    sys.exit('Superseded in 0.3.0: run the instrumented play-loop tests or tools/device_smoke.py instead.')
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('--reset', action='store_true')
     options = args.parse_args()

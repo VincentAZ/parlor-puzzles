@@ -20,8 +20,8 @@ class FreeEditionTest {
         runBlocking { app.settings.replace(PlayerSettings(onboarded = true)) }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Settings").performClick()
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-settings").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("home-settings").performClick()
                 compose.onAllNodesWithText("More room to explore.").assertCountEquals(0)
                 compose.onNodeWithText("Themes and appearance").performScrollTo().performClick()
                 for (theme in listOf("amber", "rose", "sage", "slate", "walnut", "linen")) {
@@ -33,7 +33,7 @@ class FreeEditionTest {
                 scenario.recreate()
                 compose.waitUntil(15_000) { compose.onAllNodesWithTag("theme-linen").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("theme-linen").performScrollTo().assertIsSelected()
-                compose.onNodeWithText("Back").performScrollTo().performClick()
+                compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
                 compose.onNodeWithText("Privacy policy").performScrollTo().performClick()
                 compose.onNodeWithText("About Parlor Puzzles").assertIsDisplayed()
                 compose.onNodeWithText("Crash diagnostics").performScrollTo().assertIsDisplayed()

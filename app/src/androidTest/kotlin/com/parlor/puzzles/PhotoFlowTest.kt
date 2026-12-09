@@ -84,9 +84,24 @@ class PhotoFlowTest {
             vm = viewModel(factory = PlayViewModel.factory(level, repo))
             PlayScreen(vm, PlayerSettings(sfxVolume = 0f), false, app.feedback, {}, null, pro = pro, onPhotoPro = {})
         } }
+        fun openSheet() {
+            compose.onNodeWithTag("play-photo").assertContentDescriptionEquals("Your puzzle photo").performClick()
+            compose.onNodeWithTag("play-photo-sheet").assertIsDisplayed()
+        }
+        // The sheet's card merges its children for TalkBack; scrolling needs the real scroll container.
+        fun inSheet(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
+        fun closeSheet() {
+            compose.onNodeWithText("Done").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("play-photo-sheet").assertDoesNotExist()
+        }
         try {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("tile-7").fetchSemanticsNodes().isNotEmpty() }
             val a = vm.state.value.attempt!!; val image = picture()
+            // The photo controls live in a sheet behind the action bar's photo button.
+            compose.onNodeWithTag("photo-choose").assertDoesNotExist()
+            openSheet()
+            inSheet("photo-choose").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithTag("photo-remove").assertDoesNotExist()
             compose.runOnIdle { vm.preparePhoto(a.id) { image } }
             compose.waitUntil(10_000) { vm.photoEdit.value.preview != null }
             // A picker/lifecycle callback can precede Compose's latest pause effect.
@@ -104,23 +119,40 @@ class PhotoFlowTest {
             compose.waitUntil(10_000) { vm.photoEdit.value.preview != null }
             compose.onNodeWithTag("photo-confirm").assertHeightIsAtLeast(48.dp).performClick()
             compose.waitUntil(10_000) { vm.state.value.attempt?.photoId == image.id && !vm.state.value.paused }
-            compose.onNodeWithText("Show complete picture").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("Your selected puzzle photo").performScrollTo().assertIsDisplayed()
+            inSheet("photo-remove").assertIsDisplayed()
+            closeSheet()
+            compose.onNodeWithTag("play-peek").assertContentDescriptionEquals("Show complete picture").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Your selected puzzle photo").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("tile-picture").assertContentDescriptionEquals("Your selected puzzle photo").assertIsDisplayed()
             capture("photo-saved-board.png")
+            compose.onNodeWithTag("play-peek").assertContentDescriptionEquals("Hide complete picture").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("tile-picture").fetchSemanticsNodes().isEmpty() }
+            // Photos are free for everyone now: losing the old ownership flag takes nothing away.
             compose.runOnIdle { pro = false }
-            compose.onNodeWithTag("photo-choose").assertDoesNotExist()
-            compose.onNodeWithText("Your saved photo is kept.", substring = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Show complete picture").assertDoesNotExist()
+            compose.onNodeWithTag("play-peek").assertIsEnabled()
+            compose.onNodeWithTag("play-photo").assertIsEnabled()
             assertEquals(image.id, runBlocking { repo.observeAttempt(a.id).first()!!.photoId })
-            compose.onNodeWithTag("tile-7").performScrollTo().performClick()
-            compose.onNodeWithTag("tile-slide").performScrollTo().performClick()
+            // Numbers over the picture are a saved choice in the same sheet.
+            openSheet()
+            inSheet("photo-choose").assertIsDisplayed().assertIsEnabled()
+            inSheet("play-numbers").assertIsDisplayed().assertIsOn().performClick()
+            compose.waitUntil(5_000) { vm.state.value.attempt?.viewport?.showLabels == false }
+            inSheet("play-numbers").assertIsOff().performClick()
+            compose.waitUntil(5_000) { vm.state.value.attempt?.viewport?.showLabels == true }
+            assertEquals(image.id, runBlocking { repo.observeAttempt(a.id).first()!!.photoId })
+            closeSheet()
+            // A tap on the tile beside the gap slides it.
+            compose.onNodeWithTag("tile-7").performClick()
             compose.waitUntil(5_000) { vm.state.value.attempt?.history?.size == 1 }
-            compose.onNodeWithText("Undo").performScrollTo().performClick()
+            compose.onNodeWithTag("play-undo").performClick()
             compose.waitUntil(5_000) { vm.state.value.attempt?.history?.isEmpty() == true }
-            compose.onNodeWithTag("photo-remove").performScrollTo().performClick()
+            openSheet()
+            inSheet("photo-remove").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { vm.state.value.attempt?.photoId == null && !vm.state.value.paused }
             assertEquals(a.board, vm.state.value.attempt!!.board); assertEquals(2, vm.state.value.attempt!!.scoredMoves)
             assertNull(runBlocking { repo.photo(image.id) })
+            compose.onNodeWithTag("photo-remove").assertDoesNotExist()
+            closeSheet()
         } finally {
             compose.runOnIdle { vm.lifecycle(false); visible = false }; compose.waitForIdle(); db.close()
         }
@@ -137,9 +169,13 @@ class PhotoFlowTest {
         } }
         try {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("tile-7").fetchSemanticsNodes().isNotEmpty() }
+            // A daily has no photo button, so the sheet with the personal photo controls cannot be opened.
+            compose.onNodeWithTag("play-photo").assertDoesNotExist(); compose.onNodeWithContentDescription("Your puzzle photo").assertDoesNotExist()
             compose.onNodeWithText("Your puzzle photo").assertDoesNotExist(); compose.onNodeWithTag("photo-choose").assertDoesNotExist()
-            compose.onNodeWithText("Show complete picture").performScrollTo().performClick()
-            compose.onNodeWithTag("tile-picture").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("play-peek").assertContentDescriptionEquals("Show complete picture").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("tile-picture").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("tile-picture").assertIsDisplayed()
+                .assertContentDescriptionEquals("The complete picture: two potted plants on a wooden sill, with a blue window and a golden sun.")
             assertNull(vm.state.value.attempt!!.photoId); assertEquals(AttemptMode.DAILY, vm.state.value.attempt!!.mode)
         } finally {
             compose.runOnIdle { vm.lifecycle(false); visible = false }; compose.waitForIdle(); db.close()

@@ -32,8 +32,13 @@ class HomeNavigationTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-progress", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
                 val before = runBlocking { Triple(app.progress.bests.first(), app.progress.player.first(), app.progress.history.first()) }
-                val count = catalog.levels.count { level -> before.first.any { it.levelId == level.id } }
-                compose.onNode(hasText("$count of ${catalog.levels.size} solved") and hasAnyAncestor(hasTestTag("home-progress")), useUnmergedTree = true).assertExists()
+                // The header carries the star total; each puzzle card carries its own solved count.
+                compose.onNodeWithTag("home-progress").assertContentDescriptionEquals("${before.first.sumOf { it.stars }} / ${catalog.levels.size * 3}")
+                Puzzle.entries.forEach { puzzle ->
+                    val levels = catalog.levels.filter { it.puzzle == puzzle }
+                    val done = levels.count { level -> before.first.any { it.levelId == level.id } }
+                    compose.onNodeWithTag("home-puzzle-$puzzle").assert(hasContentDescription(". $done of ${levels.size} solved", substring = true))
+                }
                 capture("home-native-room.png")
                 compose.onNodeWithTag("home-puzzle-HANOI").performScrollTo()
                 capture("home-native-shelves.png")
@@ -43,23 +48,25 @@ class HomeNavigationTest {
                 }
                 val tag = "home-puzzle-KNIGHTS_TOUR"
                 compose.onNodeWithTag(tag).performScrollTo().performClick()
-                compose.onNodeWithTag("level-difficulty").assertIsDisplayed()
-                compose.onNodeWithText("Back").performClick()
+                compose.onNodeWithContentDescription("How to play Knight’s Tour").assertIsDisplayed()
+                compose.onNodeWithTag("level-${catalog.levels.first { it.puzzle == Puzzle.KNIGHTS_TOUR }.id}").assertExists()
+                compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithTag(tag).assertIsDisplayed()
                 scenario.recreate()
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag(tag).assertIsDisplayed()
-                compose.onNodeWithText("Settings").performScrollTo().performClick()
+                compose.onNodeWithTag("home-settings").performClick()
                 compose.onNodeWithContentDescription("Simple Home layout").performScrollTo().performClick()
                 compose.waitUntil { runBlocking { app.settings.settings.first().accessibleHome } }
-                compose.onNodeWithText("Back").performScrollTo().performClick()
+                compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithTag("home-room-scene", useUnmergedTree = true).assertDoesNotExist()
                 compose.onNodeWithTag("home-puzzle-QUEENS").performScrollTo().performClick()
-                compose.onNodeWithTag("level-difficulty").assertIsDisplayed()
-                compose.onNodeWithText("Back").performClick()
+                compose.onNodeWithContentDescription("How to play Queens").assertIsDisplayed()
+                compose.onNodeWithTag("level-${catalog.levels.first { it.puzzle == Puzzle.QUEENS }.id}").assertExists()
+                compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithTag("home-puzzle-QUEENS").assertIsDisplayed()
                 scenario.recreate()
-                compose.waitUntil { compose.onAllNodesWithTag("home-puzzle-QUEENS").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("home-puzzle-QUEENS").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("home-puzzle-QUEENS").assertIsDisplayed()
                 compose.onNodeWithTag("home-room-scene", useUnmergedTree = true).assertDoesNotExist()
                 capture("home-native-simple.png")

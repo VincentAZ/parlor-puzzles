@@ -81,7 +81,7 @@ class RemindersScreenTest {
         compose.onNodeWithText("Android notification settings").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, settings)
         capture("reminders-compact-200-permission.png")
-        compose.onNodeWithText("Back").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("Back").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, back)
     }
 

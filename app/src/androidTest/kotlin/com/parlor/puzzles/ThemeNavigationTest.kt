@@ -10,6 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.parlor.core.design.gameColors
 import com.parlor.core.design.roomColors
 import com.parlor.core.model.*
 import kotlinx.coroutines.flow.first
@@ -37,11 +38,18 @@ class ThemeNavigationTest {
     }
     private fun assertHomeCard(dark: Boolean) {
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithTag("home-traffic-card", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            compose.onAllNodesWithTag("home-puzzle-TRAFFIC_JAM").fetchSemanticsNodes().size == 1
         }
-        val pixels = compose.onNodeWithTag("home-traffic-card", useUnmergedTree = true).performScrollTo().captureToImage().toPixelMap()
-        assertEquals(roomColors(RoomTheme.LINEN, dark).scheme.surfaceContainer.toArgb(),
-            pixels[pixels.width / 2, pixels.height - 4].toArgb())
+        val pixels = compose.onNodeWithTag("home-puzzle-TRAFFIC_JAM").performScrollTo().captureToImage().toPixelMap()
+        // Cards are raised blocks: the face's vertical gradient passes through the card colour at its middle. Sample just
+        // inside the right edge, clear of the rim highlight and of the artwork panel's padding.
+        val density = context.resources.displayMetrics.density
+        val face = pixels.height - (5 * density).toInt()
+        val expected = gameColors(roomColors(RoomTheme.LINEN, dark).board).chip
+        val actual = pixels[pixels.width - (4 * density).toInt(), face / 2]
+        val close = listOf(expected.red to actual.red, expected.green to actual.green, expected.blue to actual.blue)
+            .all { (a, b) -> kotlin.math.abs(a - b) < 6f / 255f }
+        assertTrue("Home card ${actual.toArgb().toUInt().toString(16)} should be ${expected.toArgb().toUInt().toString(16)} (dark=$dark)", close)
     }
     private fun visible(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
@@ -64,7 +72,7 @@ class ThemeNavigationTest {
         runBlocking { app.settings.replace(PlayerSettings(onboarded = true, appearance = Appearance.SYSTEM)) }
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                compose.waitUntil(15_000) { visible("Settings") }
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-settings").fetchSemanticsNodes().isNotEmpty() }
                 night("yes"); compose.waitForIdle(); assertBackground(true); assertHomeCard(true); capture("themes-device-dark.png")
                 night("no"); compose.waitForIdle(); assertBackground(false); assertHomeCard(false); capture("themes-device-light.png")
                 runBlocking { app.settings.update { it.copy(appearance = Appearance.LIGHT) } }
@@ -83,9 +91,9 @@ class ThemeNavigationTest {
         runBlocking { app.settings.replace(PlayerSettings(onboarded = true, theme = "walnut")) }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15_000) { visible("Settings") }
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-settings").fetchSemanticsNodes().isNotEmpty() }
                 assertBackground(false)
-                compose.onNodeWithText("Settings").performClick()
+                compose.onNodeWithTag("home-settings").performClick()
                 compose.onNodeWithText("Themes and appearance").performScrollTo().performClick()
                 compose.onAllNodesWithTag("theme-retained").assertCountEquals(0)
                 compose.onNodeWithTag("theme-walnut").performScrollTo().assertIsSelected()
@@ -107,9 +115,10 @@ class ThemeNavigationTest {
                 assertBackground(false)
                 scenario.onActivity { assertTrue(WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars) }
                 capture("themes-native-light.png")
-                compose.onNodeWithText("Back").performScrollTo().performClick()
-                compose.onNodeWithText("Back").performScrollTo().performClick()
-                compose.onNodeWithText("Find your next puzzle").assertExists()
+                compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
+                compose.onNodeWithText("Reset all progress").assertExists() // Back on Settings.
+                compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithTag("home-hero").assertExists()
             }
         } finally { runBlocking { app.settings.replace(previous) } }
     }

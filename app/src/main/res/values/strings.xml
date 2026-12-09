@@ -62,4 +62,11 @@
     <string name="retry">Try again</string>
     <string name="close">Close</string>
     <string name="redeem_unavailable">Google Play redemption could not be opened.</string>
+    <string name="level_caption">Level %1$d · %2$s</string>
+    <string name="tier_easy">Easy</string>
+    <string name="tier_medium">Medium</string>
+    <string name="tier_hard">Hard</string>
+    <string name="tier_expert">Expert</string>
+    <string name="daily_title">Daily Challenge</string>
+    <string name="title_card">Parlor Puzzles</string>
 </resources>

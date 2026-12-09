@@ -117,7 +117,7 @@ class ThemesScreenTest {
         compose.onNodeWithTag("theme-sage").performScrollTo().performClick()
         compose.onNodeWithTag("theme-rose").performScrollTo().assertIsNotEnabled()
         assertEquals(1, writes)
-        compose.onNodeWithText("Back").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Back").performScrollTo().assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, back)
         pending.complete(Unit)
     }

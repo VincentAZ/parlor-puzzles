@@ -41,26 +41,32 @@ class DemonstrationTest {
                     pro = true, onDemonstrate = { demonstration = true })
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Solve for me").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Solve for me").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Step 0 of ${level.reference.size}").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("play-solve").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("play-solve").assertContentDescriptionEquals("Watch the solution").performClick()
+        compose.waitUntil(10_000) { step(0, level.reference.size) }
         val paused = runBlocking { repo.observeAttempt(original.id).first()!! }
         val player = runBlocking { repo.player.first() }
         val completions = runBlocking { repo.completionCount.first() }
         repeat(level.reference.size) {
-            compose.onNodeWithText("Next step").performScrollTo().performClick()
+            compose.onNodeWithTag("demo-next").performClick()
         }
+        assertTrue(step(level.reference.size, level.reference.size))
         compose.onNodeWithText("The way is clear. Return to try your own approach.").assertExists()
         assertEquals(paused, runBlocking { repo.observeAttempt(original.id).first() })
         assertEquals(player, runBlocking { repo.player.first() })
         assertEquals(completions, runBlocking { repo.completionCount.first() })
         assertTrue(runBlocking { repo.bests.first().isEmpty() })
-        compose.onNodeWithText("Return to your puzzle").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("1 move").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Return to your puzzle").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("stat-moves") and hasContentDescription("1 move")).fetchSemanticsNodes().isNotEmpty()
+        }
         val restored = runBlocking { repo.observeAttempt(original.id).first()!! }
         assertEquals(original.board, restored.board)
         assertEquals(original.history, restored.history)
         assertTrue(restored.hintsUsed)
         assertEquals(original.viewport, restored.viewport)
     }
+
+    private fun step(position: Int, last: Int) =
+        compose.onAllNodes(hasTestTag("demo-step") and hasContentDescription("Step $position of $last")).fetchSemanticsNodes().isNotEmpty()
 }

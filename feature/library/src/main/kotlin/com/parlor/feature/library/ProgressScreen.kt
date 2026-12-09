@@ -1,5 +1,8 @@
 package com.parlor.feature.library
 
+import com.parlor.core.design.LocalGameColors
+import com.parlor.core.design.gameCard
+
 import com.parlor.core.design.FoldAwareAlertDialog
 
 import androidx.compose.foundation.layout.*
@@ -69,12 +72,10 @@ fun ProgressScreen(catalog: Catalog, bests: List<LevelBest>, player: PlayerSumma
     val levels = remember(catalog) { catalog.levels.associateBy { it.id } }
     val puzzles = remember(catalog) { catalog.levels.map { it.puzzle }.distinct() }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TextButton(onClick = onBack, modifier = Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.library_back))
-        }
+        MenuHeader(stringResource(R.string.library_stats), onBack)
         LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("progress-list"),
             contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            item("title") { Text(stringResource(R.string.library_progress_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
+            item("title") { Text(stringResource(R.string.library_progress_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall) }
             item("tabs") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("summary" to R.string.library_summary, "achievements" to R.string.library_achievements,
@@ -259,14 +260,16 @@ private fun TargetText(level: LevelDefinition) = Text(stringResource(when (level
 
 @Composable
 private fun DetailCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content) }
+    val colors = LocalGameColors.current
+    Column(modifier.fillMaxWidth().gameCard(colors).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 21.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
 private fun Metric(text: String) {
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(18.dp), style = MaterialTheme.typography.titleMedium)
-    }
+    val colors = LocalGameColors.current
+    Text(text, Modifier.fillMaxWidth().gameCard(colors, 18.dp, 4.dp).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
+        style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable

@@ -27,8 +27,7 @@ fun PhotosScreen(onDelete: suspend () -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
-        Text(stringResource(R.string.photos_title), style = MaterialTheme.typography.headlineLarge)
+        com.parlor.core.design.GameBackTitle(stringResource(R.string.photos_title), stringResource(R.string.back), onBack)
         Text(stringResource(R.string.photos_body))
         Text(stringResource(R.string.photos_backups))
         OutlinedButton(onClick = { confirm = true }, enabled = !busy,

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Drive the isolated development emulator through tutorial, a move and process death.
+"""Drive the isolated development emulator through the lesson, a move and process death.
 
 Requires adb on PATH. Targets only the development package on an emulator. Use
 --reset explicitly for a fresh test install (erases this debug package's test data).
+Pieces are moved the way a player moves them: by dragging.
 """
 import argparse
 import json
@@ -13,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = 'com.parlor.puzzles.debug'
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'docs/evidence/traffic-prototype'
+OUT = ROOT / 'build/smoke'
 SERIAL = None
 
 
@@ -54,6 +55,42 @@ def tap(text=None, desc=None, prefix=None):
     adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
 
 
+def wait_for(text=None, desc=None, prefix=None, seconds=20):
+    """The node once it is on screen; the app can take a moment to open under load."""
+    import time
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        for n in tree().iter('node'):
+            if ((text is not None and n.get('text') == text) or
+                    (desc is not None and n.get('content-desc') == desc) or
+                    (prefix is not None and n.get('content-desc', '').startswith(prefix))):
+                return n
+        time.sleep(.5)
+    raise AssertionError(f'Not shown: {text or desc or prefix}')
+
+
+def drag(piece, to):
+    """Slide a Traffic Jam piece to column/row `to` (0-based), as its description reports it."""
+    node = wait_for(prefix=f'Piece {piece},')
+    words = node.get('content-desc')
+    horizontal = 'horizontal' in words
+    row, column, length = map(int, re.search(r'row (\d+), column (\d+), length (\d+)', words).groups())
+    x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+    cell = ((x2 - x1) if horizontal else (y2 - y1)) / length
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    shift = (to - ((column if horizontal else row) - 1)) * cell
+    width = int(re.search(r'(\d+)x\d+', adb('shell', 'wm', 'size').splitlines()[-1]).group(1))
+    tx = min(width - 4, int(cx + shift)) if horizontal else cx
+    ty = cy if horizontal else int(cy + shift)
+    adb('shell', 'input', 'swipe', str(cx), str(cy), str(tx), str(ty), '350')
+
+
+def moves():
+    """The move counter as the player hears it, for example '1 move'."""
+    return next((n.get('content-desc') for n in tree().iter('node')
+                 if re.fullmatch(r'\d+ moves?', n.get('content-desc', ''))), None)
+
+
 def screenshot(name):
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / name).write_bytes(adb('exec-out','screencap','-p',binary=True))
@@ -71,28 +108,30 @@ def main():
     if options.reset:
         adb('shell','pm','clear',PACKAGE)
     adb('shell','am','start','-n',f'{PACKAGE}/com.parlor.puzzles.MainActivity')
-    tap(text='Continue'); tap(text='Continue'); tap(text='Step inside')
-    tree(); screenshot('home.png')
-    tap(text='Find your next puzzle'); tap(text='Level 1')
-    tap(prefix='Piece A,'); tap(prefix='Piece B,')
-    tap(desc='Move piece B to row 4'); tap(prefix='Piece A,')
-    tap(desc='Slide piece A through the exit'); tap(text='Begin a puzzle')
+    import time
+    # A first launch opens on Home; the big button goes straight to the first level.
+    wait_for(text='All puzzles')
+    screenshot('home.png')
+    tap(text='Play')
+    # The lesson: move the blocker, then slide the red block out.
+    wait_for(text='How to play')
+    drag('B', 3); time.sleep(1)
+    drag('A', 6)
+    wait_for(text='You\u2019ve got it!')
+    tap(text='Play')
     levels = json.loads((ROOT / 'app/src/main/assets/levels/traffic-jam.json').read_text())['levels']
-    level = levels[0]; move = level['reference'][0]
-    piece = next(p for p in level['initial']['pieces'] if p['id'] == move['pieceId'])
-    tap(prefix=f"Piece {piece['id']},")
-    unit = 'column' if piece['axis'] == 'HORIZONTAL' else 'row'
-    tap(desc=f"Move piece {piece['id']} to {unit} {move['to']+1}")
-    assert any(n.get('text')=='1 move' for n in tree().iter('node'))
+    move = levels[0]['reference'][0]
+    wait_for(desc='0 moves')
+    drag(move['pieceId'], move['to']); time.sleep(1)
+    assert moves() == '1 move', moves()
     screenshot('play.png')
     adb('shell','am','force-stop',PACKAGE)
     adb('shell','am','start','-n',f'{PACKAGE}/com.parlor.puzzles.MainActivity')
-    restored = tree()
-    if any(n.get('text') == 'Pick up where you left off' for n in restored.iter('node')):
-        tap(text='Pick up where you left off')
-    assert any(n.get('text')=='1 move' for n in tree().iter('node'))
+    wait_for(text='All puzzles')
+    tap(text='Continue')
+    wait_for(desc='1 move')
     screenshot('restored.png')
-    print('PASS: onboarding, four interactive tutorial steps, committed move and force-stop/resume.')
+    print('PASS: first launch, the two-move lesson, a committed drag and force-stop/resume.')
 
 
 if __name__ == '__main__':

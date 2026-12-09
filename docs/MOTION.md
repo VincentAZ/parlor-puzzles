@@ -1,90 +1,78 @@
-# Board motion and completion
+# Play feel: touch, motion and completion
 
-Board presentation uses 140 ms eased transitions. The engine and repository still
-commit a complete move, its counters and its reversible history in one transaction.
-The piece can settle into its legal destination while the save completes. A failed
-save returns the piece to its committed position. Animation values are display state;
-they do not change the saved position, scoring or rewards.
+Version 0.3.0 rebuilt every board around one rule: the player moves the piece itself.
+There are no destination lists, no select-then-confirm steps, and no magnifier. The
+engine and repository still commit a complete move, its counters and its reversible
+history in one transaction; everything on this page is presentation.
 
-Traffic Jam, Sliding Tiles, Block Escape, Hanoi and Crossings interpolate piece
-positions. Sliding tiles cross row boundaries in one drawing plane, and all cells
-of a block follow the same position. The planning overviews for Traffic Jam,
-Tiles, Blocks and Box Pusher follow the same display coordinates as the interaction
-view. Photo crops remain attached to tile identities. Jugs interpolate their fill
-levels; pancakes move to their new stack positions. Switch Grid colors, pegs and
-chess markers use short visual transitions. Score and move counters update when the save completes.
+## The play screen
 
-Box Pusher walking follows the engine's verified floor path around corners.
-An interrupted undo follows the known corridor in reverse or rejoins the next
-known path; it does not interpolate a diagonal through walls. Pushed boxes retain
-their visual identities. Unrelated snapshots that cannot establish a single move
-snap to the committed state.
+Nothing scrolls. A header (back, title, level, pause), a row of counters (moves or
+time, the three-star goal, and a progress count where counting by eye is a chore) and
+one goal sentence sit above the board; four to six round icon buttons sit below it
+(Undo, Redo, Restart, Solution, plus Picture and Photo for Sliding Tiles). The board
+takes all the room that is left and sizes its cells to fit, so the whole puzzle is
+always visible. On a wide landscape window the board sits beside the controls, and a
+separating fold puts the board in one pane and the controls in the other.
 
-Traffic Jam, Sliding Tiles, Block Escape and Hanoi accept input during settling.
-Touching a settling car, tile, block or disk catches it at its visible position.
-The piece follows the finger and starts its release animation from the last held
-frame. Reversing at an obstacle takes effect on the first reverse movement.
-A tapered trail follows the piece and fades while the finger is still.
+An illegal attempt gives the board a short shake with the refusal haptic and sound; no
+error text appears. When no move can make progress (Peg Solitaire, Knight's Tour, a
+trapped crate in Box Pusher) a small notice floats over the foot of the board and Undo
+turns gold.
 
-Corner marks show the selected landing cell or block footprint. Small finger
-movements at a boundary keep the current stop selected. At a clear exit, a short
-outward slide changes the marker to an arrow. Releasing commits the escape,
-and pulling back before release lets the piece stay on the board. Hanoi outlines
-the disk's seat on the legal peg under the finger. Peg Solitaire rings the hole
-that will accept the jump. Each drop commits at most one move. Queens, Knight and other deduction controls gain no new
-answer-revealing highlights. Box Pusher and Crossings retain their movement lock
-while their automatic paths finish. The shared Undo/Redo controls can interrupt movement; the display then
-tracks the latest committed board. Existing spatial coordinate conventions remain
-unchanged in RTL interfaces. Restart and a newly opened attempt initialize at
-their saved positions without replaying an earlier move.
+## How each puzzle is played
 
-## Motion preference and lifecycle
+| Puzzle | Touch |
+| --- | --- |
+| Traffic Jam, Block Escape | Drag a block; it follows the finger, stops at blockers, and a soft outline shows where it will rest. The red block leaves through the gap in the tray. A tap makes a block wobble along the way it can go. |
+| Sliding Tiles | Tap a tile beside the gap, or drag it. |
+| Tower of Hanoi | Drag the top disc to another peg, or tap a peg to lift its disc and tap where it goes. |
+| Switch Grid | Tap a lamp. |
+| Water Jugs | Fill above, Empty below; drag one jug onto another to pour, or tap one then the other. |
+| Pancake Flip | Tap a pancake to flip it with everything above it. The spatula shows under the one being pressed. |
+| Box Pusher | Swipe to step and push; tap open floor to walk there; tap an adjacent crate to push it. |
+| Peg Solitaire | Drag a peg over its neighbour, or tap a peg and then one of the holes that light up. |
+| Queens | Tap a square. A refused square flashes the line of attack that rules it out. |
+| Knight's Tour | Tap one of the marked squares. |
+| Crossings | Tap travellers to seat them, tap the boat to send it. |
 
-Reduce motion applies to all twelve renderers, tutorials and demonstrations.
-Enabling it during a transition finishes that transition immediately; subsequent
-board changes render directly. It also removes drag trails, the completion delay and confetti.
-Demonstrations start paused with this preference; explicit stepping or Play still
-shows the verified sequence without sliding transitions.
+Every piece keeps its accessibility description, and the families whose moves are
+drags also expose each legal move as a custom accessibility action.
 
-The Play screen settles motion when paused, backgrounded or covered by its blocking
-dialogs, consent/reward surface or photo editor. Opening a saved board starts at
-the committed position. Completion celebration state is not a saved reward and is
-not replayed after Activity recreation. Compose animation specifications also use
-Android's duration scale; the native frame tests specifically cover the app's
-reduce-motion preference, not a physical-device system-setting audit.
+Because boards now always fit the screen, a cell is no longer guaranteed to be 48 dp
+on a small phone with a large board (an 8 × 8 board on a 360 dp wide phone has cells of
+about 38 dp). That is the trade for removing the magnifier.
 
-## Completion presentation
+## Motion
 
-A completed attempt is already durable while its final board transition finishes.
-The board is disabled during this interval, and the ad placement remains Play.
-Results and their banner become eligible only after the transition. The results
-callback also waits for this change, so the existing tenth-completion prompt is
-checked at the proper placement.
+Pieces settle with a spring (damping 0.82, stiffness 520): quick, with only a hint of
+overshoot. A held piece lifts slightly and its shadow grows. Sliding boards accept a new
+touch while a piece is still settling, and a caught piece continues from where it is.
+Peg jumps, knight hops and tap-lifted discs travel in a small arc. Crossings passengers
+ride the boat across before stepping ashore, and input waits for them.
 
-A newly completed scored attempt plays the existing completion/star cues and a
-single 300 ms fall of small, palette-colored confetti above the stars. There is no
-screen shake, flashing, loop or additional reward transaction. Practice results
-do not create a scored celebration. Completed attempts reopened from storage show
-Results directly. Backgrounding or enabling reduced motion cancels the visual
-celebration; returning does not replay it.
+Reduce motion applies to every board, tutorial and solution: positions change without
+travel, hints stop looping, and overlays appear without the entrance bounce. The play
+screen also holds motion still while paused, in the background, or under a dialog.
 
-## Evidence and remaining qualification
+## Learning a puzzle
 
-The original native frame tests on API 26 and API 36 exercised actual engine moves, intermediate
-rendered bounds, the former animation input lock, all twelve families' changed pixels, bundled-image
-tile identity, a joined block, corridor walking with an interrupted undo, and a
-live reduced-motion change. Actual Activity tests cover durable completion before
-the final visual position, ad placement, the one-time celebration, reduced-motion
-results and recreation during an ordinary move with retained history/selection.
-A separate Play-screen test checks results-callback ordering.
+The first time a puzzle is opened, a two- or three-move lesson runs on a small real
+board. A ghost fingertip shows the move; the player makes it. Skip is always available,
+nothing in a lesson is scored, and the lesson can be replayed from level select or the
+pause menu.
 
-The live-drag update adds `LiveDragTest` for movement before release, continuous
-pointer tracking, obstacle clamping, joined blocks, legal highlights, cancellation,
-pause and exit gestures beyond the board. The updated motion tests expect sliding
-boards to remain interactive while settling. This update is checked on API 36.
+## Completion
 
-The original logs, captures and APK checksums are in the motion evidence.
-These emulator tests do not establish 60 fps on the named 2019 reference phone,
-under-50-ms physical sound latency, human TalkBack/focus comfort, or physical
-tablet/foldable and interruption behavior. Complete those checks with the full
-catalog during the existing device and player qualification gates.
+A completed attempt is durable before its last piece has landed. The board stays on
+screen, and about half a second later (immediately with reduced motion) a results card
+rises over it: a title, three stars that land one at a time in step with their chimes,
+points, the move or time summary against the goal, and Next level, Replay and Levels.
+A newly scored result also releases a single burst of paper confetti. A result reopened
+from storage shows its card at once, without the celebration.
+
+## Evidence and limits
+
+See the verification notes in the [free edition](FREE_EDITION.md#verification) page for
+what was run for 0.3.0. Emulator runs do not establish frame rate on a slow phone, sound
+latency, or comfort with TalkBack or a switch on a physical device.

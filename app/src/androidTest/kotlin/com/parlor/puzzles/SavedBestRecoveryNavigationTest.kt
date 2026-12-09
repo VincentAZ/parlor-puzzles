@@ -38,7 +38,7 @@ class SavedBestRecoveryNavigationTest {
         runBlocking { app.settings.update { it.copy(onboarded = true) } }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15_000) { compose.onAllNodesWithText("Find your next puzzle").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-hero").fetchSemanticsNodes().isNotEmpty() }
                 val before = runBlocking { Triple(dao.allAttempts(), dao.allCompletions(), dao.allBests()) }
                 val playerBefore = runBlocking { dao.player() }
                 val broken = BestRow(level.id, ParlorJson.encodeToString(LevelBest(level.id, 4, 350, 1000, 1, "2026-09-28")), level.puzzle.name)
@@ -46,7 +46,7 @@ class SavedBestRecoveryNavigationTest {
                 compose.waitUntil(15_000) { compose.onAllNodesWithTag("storage-recovery").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Your saved room needs attention").assertIsDisplayed()
                 compose.onNodeWithTag("storage-reset").assertDoesNotExist()
-                compose.onNodeWithText("Find your next puzzle").assertDoesNotExist()
+                compose.onNodeWithTag("home-hero").assertDoesNotExist()
                 compose.waitForIdle(); SystemClock.sleep(300)
                 val bitmap = instrumentation.uiAutomation.takeScreenshot()
                 File(app.filesDir, "saved-best-recovery-compact-200.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -63,7 +63,7 @@ class SavedBestRecoveryNavigationTest {
                 assertEquals(playerBefore, runBlocking { dao.player() })
                 restoreRow()
                 compose.onNodeWithTag("storage-retry").performScrollTo().performClick()
-                compose.waitUntil(15_000) { compose.onAllNodesWithText("Find your next puzzle").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-hero").fetchSemanticsNodes().isNotEmpty() }
                 assertNull(app.storageHealth.state.value.issue)
                 assertEquals(before, runBlocking { Triple(dao.allAttempts(), dao.allCompletions(), dao.allBests()) })
                 assertEquals(playerBefore, runBlocking { dao.player() })

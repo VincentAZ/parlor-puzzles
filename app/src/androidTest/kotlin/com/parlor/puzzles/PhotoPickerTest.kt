@@ -108,8 +108,11 @@ class PhotoPickerTest {
                 vm = viewModel(factory = PlayViewModel.factory(level, repo))
                 PlayScreen(vm, PlayerSettings(sfxVolume = 0f), false, app.feedback, {}, null, pro = true)
             } }
-            compose.waitUntil(10_000) { compose.onAllNodesWithTag("photo-choose").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("photo-choose").performScrollTo().performClick()
+            // The photo button in the action bar opens the sheet that holds the picker button.
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("play-photo").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("play-photo").performClick()
+            compose.onNodeWithTag("play-photo-sheet").assertIsDisplayed()
+            compose.onNodeWithTag("photo-choose", useUnmergedTree = true).performScrollTo().assertIsDisplayed().performClick()
             SystemClock.sleep(500)
             if (Build.VERSION.SDK_INT < 29) {
                 (text("Show roots") ?: text("Open navigation drawer"))?.let(::tap)
@@ -142,8 +145,11 @@ class PhotoPickerTest {
             media?.let { context.contentResolver.delete(it, null, null); media = null }
             source.delete(); if (Build.VERSION.SDK_INT < 29) shell("rm -f /sdcard/Download/$name")
             assertArrayEquals(PhotoCodec.bytes(expected), runBlocking { repo.photo(expected.id) })
-            compose.onNodeWithText("Show complete picture").performScrollTo().performClick()
-            compose.onNodeWithTag("tile-picture").performScrollTo().assertIsDisplayed(); capture("photo-native-saved.png")
+            compose.onNodeWithText("Done").performClick()
+            compose.onNodeWithTag("play-photo-sheet").assertDoesNotExist()
+            compose.onNodeWithTag("play-peek").assertContentDescriptionEquals("Show complete picture").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Your selected puzzle photo").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("tile-picture").assertIsDisplayed(); capture("photo-native-saved.png")
             val permissions = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
             for (permission in listOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"))
                 assertFalse(permissions.contains(permission))

@@ -22,31 +22,35 @@ class AccessReturnTest {
     @Test fun aWarmReturnChecksExpiryAndRejectsAlreadyQueuedInput() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ParlorApplication
         val db = Room.inMemoryDatabaseBuilder(app, ParlorDatabase::class.java).build()
-        var wallTime = 1_000L
-        val repo = ProgressRepository(db, today = { "2026-09-28" }, wallTime = { wallTime })
+        // Every bundled level is free, so campaign access no longer runs out. What can still expire
+        // under a warm screen is a Daily Challenge that has left its 30-day window.
+        val day = "2026-09-28"
+        var today = day
+        val repo = ProgressRepository(db, today = { today })
         val catalog = runBlocking { app.content.load() }
-        val level = catalog.levels.first { it.tier == Tier.EXPERT }
-        repo.configure(catalog, runBlocking { app.content.dailySchedule() })
-        runBlocking { assertTrue(repo.grantReward("expiry-test", Reward.LevelAccess(level.id))) }
+        val level = catalog.levels.first { it.puzzle == Puzzle.TRAFFIC_JAM }
+        repo.configure(catalog, DailySchedule(listOf(ScheduleEpoch(1, day, listOf(LevelRef(level.id, level.revision))))))
         lateinit var vm: PlayViewModel
         val visible = mutableStateOf(true)
         compose.setContent {
             if (visible.value) ParlorTheme {
-                vm = viewModel(factory = PlayViewModel.factory(level, repo))
+                vm = viewModel(factory = PlayViewModel.factory(level, repo, day))
                 PlayScreen(vm, PlayerSettings(), false, app.feedback, onLeave = {}, onNext = null)
             }
         }
         try {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("piece-A").fetchSemanticsNodes().isNotEmpty() }
             val original = runBlocking { repo.resume.first()!! }
+            assertEquals(day, original.challengeDate)
             compose.runOnIdle {
                 vm.lifecycle(false)
-                wallTime += 86_400_000
+                today = "2026-10-28"
                 vm.lifecycle(true)
                 // Simulate a touch delivered as the resume check starts.
                 vm.move(level.reference.first())
             }
             compose.waitUntil(10_000) { compose.onAllNodesWithText("This puzzle is no longer available through your current access. Your saved progress is safe. Return to choose another puzzle.").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("play-unavailable").assertExists()
             compose.onNodeWithTag("piece-A").assertDoesNotExist()
             val saved = runBlocking { repo.observeAttempt(original.id).first()!! }
             assertEquals(original.board, saved.board)

@@ -43,18 +43,18 @@ class LevelSelectScreenTest {
         compose.onNodeWithTag("level-list").performScrollToNode(hasTestTag("level-$id"))
         return compose.onNodeWithTag("level-$id")
     }
-    private fun jump(tier: Tier) {
-        compose.onNodeWithTag("level-difficulty").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
-        compose.onNodeWithTag("level-jump-$tier").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
-        compose.onNodeWithTag("level-tier-$tier").assertIsDisplayed()
-    }
+    private fun tierName(tier: Tier) = when (tier) { Tier.EASY -> "Easy"; Tier.MEDIUM -> "Medium"; Tier.HARD -> "Hard"; Tier.EXPERT -> "Expert" }
     private fun capture(name: String) {
         compose.waitForIdle(); SystemClock.sleep(400)
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
         File(context.filesDir, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle()
     }
 
-    @Test fun eightyCardsStayLazyAndLastLevelSurvivesRecreationWithoutCoveringNavigationOrAds() {
+    /**
+     * The level list is one plain scrolling grid now (no lazy list, no Difficulty jump): every tile is in the tree,
+     * numbered 1..80 in play order, the last one is reachable by scrolling and stays put across recreation.
+     */
+    @Test fun eightyNumberedTilesAndLastLevelSurvivesRecreationWithoutCoveringNavigationOrAds() {
         var locked: LevelDefinition? = null
         var plays = 0
         var backs = 0
@@ -64,9 +64,14 @@ class LevelSelectScreenTest {
                 onLockedLevel = { locked = it }, banner = { Box(Modifier.fillMaxWidth().height(50.dp).testTag("fixture-banner")) })
         } } }
         val cards = SemanticsMatcher("level card") { it.config.getOrElse(SemanticsProperties.TestTag) { "" }.startsWith("level-layout-") }
-        assertTrue("Offscreen cards must not all be composed", compose.onAllNodes(cards).fetchSemanticsNodes().size < 10)
-        compose.onNodeWithText("80 levels").assertExists()
-        jump(Tier.EXPERT)
+        assertEquals(80, compose.onAllNodes(cards).fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("0 / 240").assertExists()
+        // Running numbers across tiers, in tier then order sequence.
+        val ordered = fixture.levels.sortedWith(compareBy({ it.tier }, { it.order }))
+        ordered.forEachIndexed { index, level ->
+            compose.onNodeWithTag("level-${level.id}").assertContentDescriptionEquals("${tierName(level.tier)} · Level ${index + 1}")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not played yet"))
+        }
         val last = fixture.levels.last()
         reveal(last.id).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         assertNull(locked); assertEquals(1, plays)
@@ -75,12 +80,10 @@ class LevelSelectScreenTest {
         assertTrue(cardBounds.bottom <= bannerBounds.top + 1)
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("level-${last.id}").assertIsDisplayed()
-        assertTrue(compose.onAllNodes(cards).fetchSemanticsNodes().size < 10)
-        compose.onNodeWithText("Back").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         capture("levels-80-last-compact-200.png")
-        jump(Tier.EASY)
-        compose.onNodeWithTag("level-tier-EASY").assertIsDisplayed()
-        compose.onNodeWithText("Back").performClick(); assertEquals(1, backs)
+        reveal(fixture.levels.first().id).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick(); assertEquals(1, backs)
     }
 
     @Test fun allTiersStayPlayableWithNoProgressOwnershipOrTemporaryGrant() {
@@ -93,9 +96,8 @@ class LevelSelectScreenTest {
                 { played += it.id }, {}, {}, {}, onLockedLevel = { locked += it.id }, wallTime = { now })
         } } }
         for (tier in Tier.entries) {
-            jump(tier)
             val id = fixture.levels.last { it.tier == tier }.id
-            reveal(id).performClick()
+            reveal(id).assertIsDisplayed().performClick()
             assertEquals(id, played.last())
         }
         compose.runOnIdle { now = Long.MAX_VALUE; pro = true }
@@ -104,6 +106,7 @@ class LevelSelectScreenTest {
         reveal("layout-expert-20").performClick()
         assertEquals("layout-expert-20", played.last())
         assertTrue(locked.isEmpty())
+        compose.onNodeWithText("A little more practice").assertDoesNotExist()
     }
 
     @Test fun everyBestUnitAndEarnedStarsRemainReadableWithTheLockAfterProRevocationInRtl() {
@@ -117,40 +120,45 @@ class LevelSelectScreenTest {
         } } }
         samples.forEach { sample ->
             compose.runOnIdle { level = sample; pro = true }
-            jump(Tier.HARD)
-            reveal(sample.id).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ready when you are"))
-            compose.runOnIdle { pro = false }
-            reveal(sample.id).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ready when you are"))
-                .assertContentDescriptionContains("3 of 3 stars")
             val best = when (sample.scoringUnit) {
                 ScoringUnit.MOVES -> "Best: 17 moves"
                 ScoringUnit.PUSHES -> "Best: 17 pushes"
                 ScoringUnit.SCENARIO_MINUTES -> "Best: 17 crossing minutes"
                 ScoringUnit.TIME, ScoringUnit.TIME_AND_BACKTRACKS -> "Best time: 45 seconds"
             }
-            compose.onNodeWithText(best, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-            val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText("Level 20", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val number = samples.filter { it.puzzle == sample.puzzle }.sortedWith(compareBy({ it.tier }, { it.order })).indexOf(sample) + 1
+            reveal(sample.id).assertContentDescriptionEquals("Hard · Level $number")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 of 3 stars. $best"))
+            compose.runOnIdle { pro = false }
+            reveal(sample.id).assertIsDisplayed().assertContentDescriptionEquals("Hard · Level $number")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 of 3 stars. $best"))
             capture("levels-${sample.scoringUnit.name.lowercase()}-rtl-compact-200.png")
-            val layout = layouts.single()
-            assertFalse("Level label overflow: width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}, size=${layout.size}, lines=${layout.lineCount}", layout.hasVisualOverflow)
+            // The tile's tier/number/star texts are cleared from semantics (the tile speaks for them), so the old
+            // "Level 20" text-overflow check has no node to read; check instead that the tile is a full target inside the window.
+            val window = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            val tile = compose.onNodeWithTag("level-${sample.id}").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue("Tile leaves the window: $tile in $window", tile.left >= window.left && tile.right <= window.right)
         }
     }
 
-    @Test fun emptyTiersAndDifficultyDialogRemainReachableAcrossRecreation() {
+    /** The Difficulty dialog and empty-tier notices were removed; an empty puzzle still offers How to play and Back. */
+    @Test fun emptyPuzzleKeepsTutorialAndBackReachableAcrossRecreation() {
         var tutorial: Puzzle? = null
+        var backs = 0
         val restoration = StateRestorationTester(compose)
         restoration.setContent { ParlorTheme { Surface {
-            LevelSelectScreen(Catalog(levels = emptyList()), Puzzle.HANOI, emptyList(), emptyMap(), false, {}, { tutorial = it }, {}, {})
+            LevelSelectScreen(Catalog(levels = emptyList()), Puzzle.HANOI, emptyList(), emptyMap(), false, {}, { tutorial = it }, {}, { backs++ })
         } } }
-        compose.onNodeWithTag("level-list").performScrollToNode(hasText("How to play Tower of Hanoi"))
-        compose.onNodeWithText("How to play Tower of Hanoi").performClick(); assertEquals(Puzzle.HANOI, tutorial)
-        compose.onNodeWithTag("level-difficulty").performClick()
+        compose.onNodeWithTag("level-tutorial").assertContentDescriptionEquals("How to play Tower of Hanoi")
+            .assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(Puzzle.HANOI, tutorial)
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("Choose a difficulty").assertIsDisplayed()
-        capture("levels-difficulty-compact-200.png")
-        compose.onNodeWithTag("level-jump-EXPERT").performScrollTo().performClick()
-        compose.onNodeWithTag("level-tier-EXPERT").assertIsDisplayed()
-        compose.onAllNodesWithText("No levels are available in this difficulty yet.").onLast().assertIsDisplayed()
+        compose.onNodeWithText("Tower of Hanoi").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 / 0").assertExists()
+        compose.onAllNodes(SemanticsMatcher("level tile") { it.config.getOrElse(SemanticsProperties.TestTag) { "" }.let { tag ->
+            tag.startsWith("level-") && tag != "level-list" && tag != "level-tutorial" } }).assertCountEquals(0)
+        capture("levels-empty-compact-200.png")
+        compose.onNodeWithContentDescription("Back").performClick(); assertEquals(1, backs)
     }
 }

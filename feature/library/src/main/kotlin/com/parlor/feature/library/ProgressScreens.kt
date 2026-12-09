@@ -1,5 +1,11 @@
 package com.parlor.feature.library
 
+import com.parlor.core.design.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,38 +42,53 @@ internal fun puzzleName(puzzle: Puzzle): String = stringResource(when (puzzle) {
 internal fun ColumnScope.DailyContent(entries: List<DailyEntry>, today: String, ledger: RewardLedger, pro: Boolean,
                                      error: Boolean, onPlay: (String) -> Unit, onRetry: () -> Unit,
                                      onReward: ((String) -> Unit)? = null) {
-    Text(stringResource(R.string.library_daily), style = MaterialTheme.typography.headlineLarge)
-    Text(stringResource(R.string.library_daily_intro))
+    val colors = LocalGameColors.current
+    Text(stringResource(R.string.library_daily_intro), color = colors.muted)
     val current = entries.find { it.record.date == today }
     if (current != null && DailyRules.withinHistory(today, today, ledger.latestResetDate)) {
         DailyCard(current, ledger, true, onPlay)
     } else if (error) {
         Text(stringResource(R.string.library_daily_error), color = MaterialTheme.colorScheme.error)
-        Button(onClick = onRetry) { Text(stringResource(R.string.library_retry)) }
-    } else CircularProgressIndicator()
-    Text(stringResource(R.string.library_daily_history), style = MaterialTheme.typography.headlineSmall)
-    Text(stringResource(R.string.library_daily_history_body))
+        GameButton(stringResource(R.string.library_retry), onRetry, Modifier.fillMaxWidth())
+    } else CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
     val older = entries.filter { it.record.date != today && DailyRules.withinHistory(it.record.date, today, ledger.latestResetDate) }
-    if (older.isEmpty()) Text(stringResource(R.string.library_daily_history_empty))
-    older.forEach { DailyCard(it, ledger, true, onPlay) }
+    Text(stringResource(R.string.library_daily_history), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+    if (older.isEmpty()) Text(stringResource(R.string.library_daily_history_empty), color = colors.muted)
+    else Text(stringResource(R.string.library_daily_history_body), color = colors.muted)
+    older.forEach { DailyCard(it, ledger, false, onPlay) }
 }
 
+/** Today's challenge gets the full card with its artwork; earlier days are compact rows. */
 @Composable
-private fun DailyCard(entry: DailyEntry, ledger: RewardLedger, pro: Boolean, onPlay: (String) -> Unit) {
+private fun DailyCard(entry: DailyEntry, ledger: RewardLedger, featured: Boolean, onPlay: (String) -> Unit) {
+    val colors = LocalGameColors.current
     val record = entry.record
     val eligibility = DailyRules.eligibility(ledger.dailyClaims[record.date] ?: DailyClaim(), true)
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(displayDate(record.date), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.library_daily_puzzle, puzzleName(entry.level.puzzle), tierName(entry.level.tier)))
-            record.best?.let { Text(stringResource(R.string.library_daily_best, it.stars, it.points)) }
-            val label = when {
-                record.activeAttemptId != null -> R.string.library_daily_continue
-                eligibility == DailyEligibility.PRACTICE -> R.string.library_daily_practice
-                else -> R.string.library_daily_start
+    val label = when {
+        record.activeAttemptId != null -> R.string.library_daily_continue
+        eligibility == DailyEligibility.PRACTICE -> R.string.library_daily_practice
+        else -> R.string.library_daily_start
+    }
+    Column(Modifier.fillMaxWidth().testTag("daily-${record.date}").gameCard(colors, 24.dp, 6.dp).padding(bottom = 6.dp)) {
+        if (featured) ArtPanel(entry.level.puzzle, 132.dp, 24.dp)
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = if (featured) 10.dp else 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(displayDate(record.date), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.library_daily_puzzle, puzzleName(entry.level.puzzle), tierName(entry.level.tier)), color = colors.muted)
+                }
+                record.best?.let { best ->
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                        StarRow(best.stars, size = 20.dp)
+                        Text(stringResource(R.string.library_daily_best, best.stars, best.points), style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    }
+                }
             }
-            if (record.activeAttemptId == null && eligibility == DailyEligibility.PRACTICE) Text(stringResource(R.string.library_daily_practice_body))
-            Button(onClick = { onPlay(record.date) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(label)) }
+            if (record.activeAttemptId == null && eligibility == DailyEligibility.PRACTICE) Text(stringResource(R.string.library_daily_practice_body),
+                style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            GameButton(stringResource(label), { onPlay(record.date) }, Modifier.fillMaxWidth(), icon = GameIcon.PLAY,
+                style = if (featured) GameButtonStyle.PRIMARY else GameButtonStyle.SECONDARY, height = if (featured) 56.dp else 48.dp)
         }
     }
 }

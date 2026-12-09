@@ -18,9 +18,9 @@ class ProgressNavigationTest {
         runBlocking { app.settings.update { it.copy(onboarded = true) } }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15_000) { compose.onAllNodesWithText("Progress").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-stats").fetchSemanticsNodes().isNotEmpty() }
                 val before = runBlocking { Triple(app.progress.bests.first(), app.progress.player.first(), app.progress.history.first()) }
-                compose.onNodeWithText("Progress").performScrollTo().performClick()
+                compose.onNodeWithTag("home-stats").assertContentDescriptionEquals("Progress").performClick()
                 reveal(hasTestTag("progress-tab-history")); compose.onNodeWithTag("progress-tab-history").performClick()
                 compose.onAllNodesWithText("Restore purchases").assertCountEquals(0)
                 compose.onNodeWithTag("progress-tab-history").assertIsSelected()
@@ -29,8 +29,8 @@ class ProgressNavigationTest {
                 reveal(hasTestTag("progress-tab-history")); compose.onNodeWithTag("progress-tab-history").assertIsSelected()
                 reveal(hasTestTag("progress-tab-achievements")); compose.onNodeWithTag("progress-tab-achievements").performClick()
                 reveal(hasText("Complete a puzzle in all twelve collections")); compose.onNodeWithText("Complete a puzzle in all twelve collections").assertIsDisplayed()
-                compose.onNodeWithText("Back").performClick()
-                compose.onNodeWithText("Find your next puzzle").assertExists()
+                compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithTag("home-hero").assertExists()
                 assertEquals(before, runBlocking { Triple(app.progress.bests.first(), app.progress.player.first(), app.progress.history.first()) })
             }
         } finally { runBlocking { app.settings.replace(settings) } }

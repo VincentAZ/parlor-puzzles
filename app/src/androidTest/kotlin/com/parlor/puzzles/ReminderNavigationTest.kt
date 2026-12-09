@@ -63,25 +63,29 @@ class ReminderNavigationTest {
         return false
     }
 
-    @Test fun notificationIntentWaitsForOnboardingAndIsConsumedOnceAcrossRecreation() {
+    private fun home() = compose.onAllNodesWithTag("home-hero").fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * The onboarding pages are gone: a first launch marks the player onboarded itself and opens on Home. The reminder
+     * request must still wait for that, open the Daily Challenge exactly once, and not reopen it after recreation.
+     */
+    @Test fun notificationIntentWaitsForFirstLaunchSetupAndIsConsumedOnceAcrossRecreation() {
         val previous = runBlocking { app.settings.settings.first() }
         runBlocking { app.settings.update { it.copy(onboarded = false, tutorialsSeen = Puzzle.entries.toSet()) } }
         try {
             val intent = Intent(context, MainActivity::class.java).setAction(AndroidReminderDevice.OPEN_DAILY)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-                compose.waitUntil(15_000) { visible("A quiet place for a puzzle.") }
+                awaitDaily()
+                assertTrue(runBlocking { app.settings.settings.first().onboarded })
+                scenario.recreate(); awaitDaily()
+                compose.onNodeWithTag("play-back").assertContentDescriptionEquals("Back").performClick()
+                compose.waitUntil(10_000) { home() }
                 assertFalse(visible("Daily Challenge ·"))
                 scenario.recreate()
-                compose.waitUntil(15_000) { visible("A quiet place for a puzzle.") }
-                compose.onNodeWithText("Continue").performScrollTo().performClick()
-                compose.onNodeWithText("Continue").performScrollTo().performClick()
-                compose.onNodeWithText("Step inside").performScrollTo().performClick()
-                awaitDaily()
-                scenario.recreate(); awaitDaily()
-                compose.onNodeWithText("Back").performScrollTo().performClick()
-                compose.waitUntil(10_000) { visible("Traffic Jam") && visible("Settings") }
-                assertFalse(visible("Daily Challenge ·"))
+                compose.waitUntil(15_000) { home() }
+                compose.waitForIdle()
+                assertFalse("The reminder request must be consumed once", visible("Daily Challenge ·"))
             }
         } finally { runBlocking { app.settings.replace(previous) } }
     }
@@ -117,7 +121,7 @@ class ReminderNavigationTest {
             app.settings.update { it.copy(onboarded = true, tutorialsSeen = Puzzle.entries.toSet()) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
               try {
-                compose.waitUntil(15_000) { visible("Settings") }
+                compose.waitUntil(15_000) { home() }
                 app.reminders.update { ReminderPreferences(enabled = true, minuteOfDay = 0) }.join()
                 assertFalse(app.reminders.state.value.error); assertTrue(app.reminders.state.value.permitted)
                 sendDue()
@@ -159,9 +163,9 @@ class ReminderNavigationTest {
                 capture("reminder-opened-daily.png")
                 compose.waitUntil(5_000) { manager.activeNotifications.none { it.tag == AndroidReminderDevice.TAG } }
                 scenario.recreate(); awaitDaily()
-                compose.onNodeWithText("Back").performScrollTo().performClick()
-                compose.waitUntil(10_000) { visible("Settings") }
-                compose.onNodeWithText("Settings").performClick()
+                compose.onNodeWithTag("play-back").performClick()
+                compose.waitUntil(10_000) { home() }
+                compose.onNodeWithTag("home-settings").performClick()
                 compose.onNodeWithText("Reminders").performScrollTo().performClick()
                 compose.onNodeWithText("Remind me").performScrollTo().assertIsOn().performClick()
                 compose.waitUntil(5_000) { !app.reminders.state.value.preferences.enabled && !app.reminders.state.value.busy }

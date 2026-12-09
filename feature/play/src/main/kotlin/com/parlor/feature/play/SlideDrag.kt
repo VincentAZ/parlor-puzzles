@@ -6,13 +6,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.parlor.core.design.LocalBoardSkin
+import com.parlor.core.design.LocalGameColors
 
 /** The engine places an escaped piece entirely off-board. The finger only has to cross the opening. */
 internal data class SlideExit(val mouth: Offset, val outside: Offset) {
@@ -29,6 +32,9 @@ internal class SlideDrag<T : Any> {
     private var held: T? = null
     private var position: DraggablePoint? = null
     private var base = Offset.Zero
+    /** The piece under the finger from first contact, before it has moved. */
+    var touched by mutableStateOf<T?>(null)
+        private set
     var piece by mutableStateOf<T?>(null)
         private set
     private var offset = Offset.Zero
@@ -38,6 +44,7 @@ internal class SlideDrag<T : Any> {
 
     fun grab(id: T, origin: Offset, point: DraggablePoint) {
         held = id
+        touched = id
         base = origin
         position = point
         point.grab()
@@ -45,10 +52,7 @@ internal class SlideDrag<T : Any> {
         previousTravel = Offset.Zero
     }
 
-    fun track(
-        travel: Offset, stops: List<Offset>,
-        center: Offset, trail: DragTrail?, exit: SlideExit? = null,
-    ) {
+    fun track(travel: Offset, stops: List<Offset>, exit: SlideExit? = null) {
         val from = offset
         val step = travel - previousTravel
         // Discard travel beyond a wall so the first reverse sample moves the piece.
@@ -59,45 +63,30 @@ internal class SlideDrag<T : Any> {
         position?.place(base + to)
         landing = if (exit != null && exit.crossed(to, landing == exit.outside)) exit.outside
             else nearestDestination(to, stops, landing)
-        trail?.add(center + from, center + to)
     }
 
     fun clear() {
         position?.release()
         position = null
         held = null
+        touched = null
         piece = null
         offset = Offset.Zero
         landing = Offset.Zero
     }
 }
 
-/** Four corner marks keep the landing footprint visible around the held piece. */
+/** A soft outline of where the held piece will come to rest. */
 @Composable
-internal fun SlideLandingMarker(topLeft: Offset, width: Int, height: Int, cell: Dp, exit: Orientation? = null) {
-    val skin = LocalBoardSkin.current
+internal fun SlideLandingMarker(topLeft: Offset, width: Int, height: Int, cell: Dp) {
+    val colors = LocalGameColors.current
     Canvas(Modifier.offset(cell * topLeft.x, cell * topLeft.y).size(cell * width, cell * height)
-        .zIndex(3f).testTag("slide-landing")) {
-        val inset = 3.dp.toPx()
-        val arm = cell.toPx() * .19f
-        fun cornerMark(corner: Offset, a: Offset, b: Offset) {
-            drawLine(skin.ink, corner, a, 4.dp.toPx(), StrokeCap.Round)
-            drawLine(skin.ink, corner, b, 4.dp.toPx(), StrokeCap.Round)
-            drawLine(skin.empty, corner, a, 1.5.dp.toPx(), StrokeCap.Round)
-            drawLine(skin.empty, corner, b, 1.5.dp.toPx(), StrokeCap.Round)
-        }
-        if (exit == Orientation.Horizontal) {
-            val tip = Offset(size.width - inset, size.height / 2)
-            cornerMark(tip, tip + Offset(-arm, -arm), tip + Offset(-arm, arm))
-        } else if (exit == Orientation.Vertical) {
-            val tip = Offset(size.width / 2, size.height - inset)
-            cornerMark(tip, tip + Offset(-arm, -arm), tip + Offset(arm, -arm))
-        } else {
-            for (x in 0..1) for (y in 0..1) {
-                val corner = Offset(if (x == 0) inset else size.width - inset, if (y == 0) inset else size.height - inset)
-                cornerMark(corner, corner + Offset(if (x == 0) arm else -arm, 0f),
-                    corner + Offset(0f, if (y == 0) arm else -arm))
-            }
-        }
+        .zIndex(.5f).testTag("slide-landing")) {
+        val inset = 5.dp.toPx()
+        val radius = CornerRadius(cell.toPx() * .16f)
+        drawRoundRect(Color.White.copy(alpha = if (colors.dark) .10f else .34f), Offset(inset, inset),
+            Size(size.width - inset * 2, size.height - inset * 2), radius)
+        drawRoundRect(colors.ink.copy(alpha = .28f), Offset(inset, inset),
+            Size(size.width - inset * 2, size.height - inset * 2), radius, style = Stroke(2.dp.toPx()))
     }
 }

@@ -28,20 +28,21 @@ class ResultsReturnNavigationTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 resume()
-                compose.onNodeWithText("1 move").assertExists()
+                awaitMoves(1)
                 compose.onNodeWithText("Hint").assertDoesNotExist()
+                compose.onNodeWithContentDescription("Hint").assertDoesNotExist()
                 compose.onNodeWithText("Unlimited hints").assertDoesNotExist()
-                compose.onNodeWithText("Back").performScrollTo().performClick()
+                compose.onNodeWithTag("play-back").assertContentDescriptionEquals("Back").performClick()
                 resume()
-                compose.onNodeWithText("1 move").assertExists()
+                awaitMoves(1)
                 scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 resume()
-                compose.onNodeWithText("1 move").assertExists()
-                compose.onNodeWithText("Restart").performScrollTo().performClick()
-                compose.waitUntil(10_000) { compose.onAllNodesWithText("0 moves").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Undo").assertIsNotEnabled()
+                awaitMoves(1)
+                compose.onNodeWithTag("play-restart").assertContentDescriptionEquals("Restart").performClick()
+                awaitMoves(0)
+                compose.onNodeWithTag("play-undo").assertIsNotEnabled()
                 val move = level.reference.first() as TransferDisk
-                val peg = compose.onNodeWithTag("hanoi-peg-${move.from}").performScrollTo()
+                val peg = compose.onNodeWithTag("hanoi-peg-${move.from}")
                 val from = peg.fetchSemanticsNode().boundsInRoot.center
                 val to = compose.onNodeWithTag("hanoi-peg-${move.to}").fetchSemanticsNode().boundsInRoot.center
                 peg.performTouchInput {
@@ -50,9 +51,10 @@ class ResultsReturnNavigationTest {
                     moveBy(to - from)
                     up()
                 }
-                compose.onNodeWithText("Back").performScrollTo().performClick()
+                // Back straight after the drop still saves the move that was just made.
+                compose.onNodeWithTag("play-back").performClick()
                 resume()
-                compose.onNodeWithText("1 move").assertExists()
+                awaitMoves(1)
             }
         } finally { runBlocking { app.settings.replace(preferences) } }
     }
@@ -74,22 +76,21 @@ class ResultsReturnNavigationTest {
                 compose.waitUntil { compose.onAllNodesWithTag("hanoi-peg-0").fetchSemanticsNodes().isNotEmpty() }
                 for ((index, action) in level.reference.drop(1).withIndex()) {
                     val move = action as TransferDisk
-                    compose.onNodeWithTag("hanoi-peg-${move.from}").performScrollTo().performClick()
-                    compose.onNodeWithTag("hanoi-destination-${move.to}").performScrollTo().performClick()
-                    compose.waitUntil { compose.onAllNodesWithText(
-                        if (index == level.reference.size - 2) "A puzzle, settled." else "${index + 2} moves"
-                    ).fetchSemanticsNodes().isNotEmpty() }
+                    // Tap a peg to lift its top disc, then the peg it should go to.
+                    compose.onNodeWithTag("hanoi-peg-${move.from}").performClick()
+                    compose.onNodeWithTag("hanoi-peg-${move.to}").performClick()
+                    if (index == level.reference.size - 2) compose.waitUntil(10_000) { compose.onAllNodesWithTag("play-results").fetchSemanticsNodes().isNotEmpty() }
+                    else awaitMoves(index + 2)
                 }
-                compose.onNodeWithText("Back to levels").performScrollTo().performClick()
-                compose.onNodeWithTag("level-list").assertExists()
+                compose.onNodeWithTag("results-back").assertTextEquals("Levels").performClick()
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("level-list").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Tower of Hanoi").assertExists()
-                compose.onNodeWithTag("level-list").performScrollToNode(hasTestTag("level-${level.id}"))
-                compose.onNodeWithTag("level-${level.id}").assertExists()
+                compose.onNodeWithTag("level-${level.id}").performScrollTo().assertIsDisplayed()
                 scenario.recreate()
-                compose.waitUntil { compose.onAllNodesWithTag("level-list").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("level-list").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Tower of Hanoi").assertExists()
-                compose.onNodeWithText("Back").performClick()
-                compose.onNodeWithText("Settings").performScrollTo().performClick()
+                compose.onNodeWithTag("menu-back").performClick()
+                compose.onNodeWithTag("home-settings").performClick()
                 scenario.recreate()
                 compose.waitUntil { compose.onAllNodesWithText("Reminders").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("level-list").assertDoesNotExist()
@@ -109,24 +110,35 @@ class ResultsReturnNavigationTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 resume()
-                compose.waitUntil { compose.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("play-undo").fetchSemanticsNodes().isNotEmpty() }
                 // The repository delivers a real durable daily completion while this route observes it.
-                runBlocking { daily.level.reference.forEach { app.progress.move(daily.level, daily.attempt.id, it, 10) } }
-                compose.waitUntil(10_000) { compose.onAllNodesWithText("Back to Daily Challenge").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Back to Daily Challenge").performScrollTo().performClick()
-                compose.onNodeWithText("Your recent challenges stay here for 30 days. Pick up where you left off, with the same date and scoring.")
-                    .performScrollTo().assertIsDisplayed()
+                readWhileAdvancingUi { daily.level.reference.forEach { app.progress.move(daily.level, daily.attempt.id, it, 10) } }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("results-back").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("results-back").assertTextEquals("Daily Challenge").performClick()
+                // The Daily Challenge list, with this challenge's own card, not Home.
+                compose.waitUntil(10_000) { dailyList(requireNotNull(daily.attempt.challengeDate)) }
+                compose.onNodeWithText("Your recent days").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("home-play").assertDoesNotExist()
                 scenario.recreate()
-                compose.waitUntil { compose.onAllNodesWithText("Your recent challenges stay here for 30 days. Pick up where you left off, with the same date and scoring.").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10_000) { dailyList(requireNotNull(daily.attempt.challengeDate)) }
+                compose.onNodeWithTag("home-play").assertDoesNotExist()
                 assertEquals(daily.attempt.challengeDate, readWhileAdvancingUi { app.progress.observeAttempt(daily.attempt.id).first() }?.challengeDate)
             }
         } finally { runBlocking { app.settings.replace(preferences) } }
     }
 
+    /** Home offers the unfinished attempt on its main button. */
     private fun resume() {
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("Pick up where you left off").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Pick up where you left off").performScrollTo().performClick()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag("home-play") and hasText("Continue")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("home-play").performScrollTo().performClick()
     }
+
+    private fun awaitMoves(count: Int) = compose.waitUntil(10_000) {
+        compose.onAllNodes(hasTestTag("stat-moves") and hasContentDescription(if (count == 1) "1 move" else "$count moves")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun dailyList(date: String) = compose.onAllNodesWithTag("daily-$date").fetchSemanticsNodes().isNotEmpty() &&
+        compose.onAllNodesWithText("Your recent days").fetchSemanticsNodes().isNotEmpty()
 
     /** Startup work may own the database lease until the controlled Compose dispatcher advances. */
     private fun <T> readWhileAdvancingUi(read: suspend () -> T): T {

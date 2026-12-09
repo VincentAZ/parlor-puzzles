@@ -1,10 +1,14 @@
 package com.parlor.puzzles
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.parlor.core.game.engineFor
 import com.parlor.core.model.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -27,71 +31,99 @@ class WaveBPlayLoopTest {
         }
         val before=runBlocking {app.progress.completionCount.first()}
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            compose.waitUntil(10_000) {compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
-            compose.onNodeWithText(title).performScrollTo().performClick()
-            compose.onAllNodesWithText("Level 1")[0].performScrollTo().performClick()
-            compose.waitUntil(10_000) {compose.onAllNodesWithText("How to play $title").fetchSemanticsNodes().isNotEmpty()}
+            waitForTag("home-puzzle-$puzzle",15_000)
+            compose.onNodeWithTag("home-puzzle-$puzzle").assert(hasContentDescription("$title.",substring=true)).performScrollTo().performClick()
+            waitForTag("level-${level.id}")
+            compose.onNodeWithTag("level-${level.id}").assert(hasContentDescription("Easy · Level 1")).performScrollTo().performClick()
+            // A first visit opens the guided moves before the level itself.
+            waitForTag("tutorial-prompt")
+            compose.onNodeWithText("How to play").assertExists()
             when(puzzle) {
-                Puzzle.SLIDING_TILES -> listOf(4,5,8).forEach {tile -> tile(tile)}
+                Puzzle.SLIDING_TILES -> listOf(4,5,8).forEach(::tile)
                 Puzzle.BLOCK_ESCAPE -> {
-                    compose.onNodeWithTag("block-cell-10").performScrollTo().performClick();destination(SlideBlock("B",0,2))
-                    compose.onNodeWithTag("block-cell-0").performScrollTo().performClick();destination(SlideBlock("A",1,0))
-                    compose.onNodeWithTag("block-cell-1").performScrollTo().performClick();destination(SlideBlock("A",1,5))
+                    // The one-wide block steps aside, then the two-wide block crosses and leaves through the bottom rim.
+                    slide("B",1,-2f,0f);slide("A",2,1f,0f);slide("A",2,0f,3.6f)
                 }
                 Puzzle.BOX_PUSHER -> {
-                    compose.onNodeWithTag("box-cell-13").performScrollTo().performClick()
-                    repeat(2) {compose.onNodeWithTag("worker-RIGHT").performScrollTo().performClick()}
+                    compose.onNodeWithTag("box-cell-13").performClick()
+                    swipe(13,Direction.RIGHT);swipe(14,Direction.RIGHT)
                 }
                 else -> error("Wave B")
             }
-            compose.onNodeWithText("Ready for your first puzzle").assertExists()
-            assertEquals(before,runBlocking {app.progress.completionCount.first()})
-            compose.onNodeWithText("Begin a puzzle").performScrollTo().performClick()
-            compose.waitUntil(10_000) {runBlocking {app.progress.resume.first()?.levelId==level.id}}
+            waitForTag("tutorial-complete")
+            compose.onNodeWithText("You’ve got it!").assertExists()
+            assertEquals(before,stored {app.progress.completionCount.first()})
+            compose.onNodeWithTag("tutorial-begin").performClick()
+            compose.waitUntil(15_000) {stored {app.progress.resume.first()}?.levelId==level.id}
+            val unit=if(puzzle==Puzzle.BOX_PUSHER) "pushes" else "moves"
+            waitForMoves("0 $unit")
             var board=level.initial
-            val id=runBlocking {app.progress.resume.first()!!.id}
+            val id=stored {app.progress.resume.first()}!!.id
+            fun saved()=stored {app.progress.observeAttempt(id).first()}!!
             level.reference.forEachIndexed { index,action ->
-                val saved=runBlocking {app.progress.observeAttempt(id).first()!!}
                 when(action) {
                     is SlideTile -> tile(action.tile)
                     is SlideBlock -> {
-                        board as BlockEscapeBoard
-                        val block=board.blocks.single {it.id==action.id}
-                        if(saved.viewport.selectedId!=action.id) compose.onNodeWithTag("block-cell-${block.y*board.width+block.x}").performScrollTo().performClick()
-                        destination(action)
+                        val table=board as BlockEscapeBoard
+                        val block=table.blocks.single {it.id==action.id}
+                        // The finger only has to carry the escaping block through the opening.
+                        val down=if(action.y==table.height) table.height-block.y-block.height+.6f else (action.y-block.y).toFloat()
+                        slide(block.id,block.width,(action.x-block.x).toFloat(),down)
                     }
-                    is WalkTo -> compose.onNodeWithTag("box-cell-${action.cell}").performScrollTo().performClick()
-                    is WorkerStep -> compose.onNodeWithTag("worker-${action.direction.name}").performScrollTo().performClick()
+                    is WalkTo -> compose.onNodeWithTag("box-cell-${action.cell}").performClick()
+                    is WorkerStep -> swipe((board as BoxPusherBoard).worker,action.direction)
                     else -> error("Unexpected move")
                 }
                 board=requireNotNull(engineFor(puzzle).apply(board,action))
-                compose.waitUntil(10_000) {runBlocking {app.progress.observeAttempt(id).first()?.let { if(index==level.reference.lastIndex) it.completed else it.history.size==index+1 }==true}}
+                compose.waitUntil(15_000) {saved().let { if(index==level.reference.lastIndex) it.completed else it.history.size==index+1 }}
                 if(index==0) {
                     scenario.recreate()
-                    compose.waitUntil(10_000) {compose.onAllNodesWithText(if(puzzle==Puzzle.BOX_PUSHER) "0 pushes" else "1 move").fetchSemanticsNodes().isNotEmpty()}
-                    assertEquals(board,runBlocking {app.progress.observeAttempt(id).first()!!.board})
+                    waitForMoves(if(puzzle==Puzzle.BOX_PUSHER) "0 pushes" else "1 move")
+                    assertEquals(board,saved().board)
+                    // The returning board takes input again once access has been rechecked.
+                    compose.waitUntil(15_000) {compose.onAllNodes(hasTestTag("play-restart") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
                 }
             }
-            compose.waitUntil(10_000) {compose.onAllNodesWithText("A puzzle, settled.").fetchSemanticsNodes().isNotEmpty()}
-            compose.onNodeWithContentDescription("3 out of 3 stars").assertExists()
-            assertEquals(before+1,runBlocking {app.progress.completionCount.first()})
-            val best=runBlocking {app.progress.bests.first().single {it.levelId==level.id}}
+            waitForTag("play-results")
+            // The card reads as one node to a screen reader; the stars are a child of it.
+            compose.onNodeWithTag("play-stars",useUnmergedTree=true).assert(hasContentDescription("3 out of 3 stars"))
+            assertEquals(before+1,stored {app.progress.completionCount.first()})
+            val best=stored {app.progress.bests.first()}.single {it.levelId==level.id}
             assertEquals(level.par,best.moves)
             if(puzzle==Puzzle.BOX_PUSHER) {
-                assertTrue(runBlocking {app.progress.observeAttempt(id).first()!!.walkingSteps}>0)
-                compose.onNodeWithText("${level.par} pushes · Target: ${level.par} pushes").assertExists()
-                assertTrue("box-no-undo" in runBlocking {app.progress.player.first().profile.achievements})
+                assertTrue(saved().walkingSteps>0)
+                compose.onNodeWithText("${level.par} pushes · goal ${level.par}").assertExists()
+                assertTrue("box-no-undo" in stored {app.progress.player.first()}.profile.achievements)
             }
         }
     }
-    private fun tile(value:Int) {
-        compose.onNodeWithTag("tile-$value").performScrollTo().performClick()
-        compose.waitUntil(10_000) {compose.onAllNodesWithTag("tile-slide").fetchSemanticsNodes().isNotEmpty()}
-        compose.onNodeWithTag("tile-slide").performScrollTo().performClick()
+    /** A tap on a tile beside the gap slides it in. */
+    private fun tile(value:Int) { compose.onNodeWithTag("tile-$value").performClick() }
+    /** Drag a block by whole cells; [across] is the block's own width in cells. */
+    private fun slide(id:String,across:Int,right:Float,down:Float) = compose.onNodeWithTag("block-$id").performTouchInput {
+        val cell=width.toFloat()/across
+        down(center)
+        repeat(4) {moveBy(Offset(right*cell/4,down*cell/4))}
+        up()
     }
-    private fun destination(move:SlideBlock) {
-        val tag="block-to-${move.id}-${move.x}-${move.y}"
-        compose.waitUntil(10_000) {compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
-        compose.onNodeWithTag(tag).performScrollTo().performClick()
+    /** Most of one cell, which is exactly one step or push. */
+    private fun swipe(from:Int,direction:Direction) = compose.onNodeWithTag("box-cell-$from").performTouchInput {
+        down(center)
+        repeat(2) {moveBy(Offset(direction.dx*width*.4f,direction.dy*height*.4f))}
+        up()
+    }
+    /**
+     * The screen's own storage work resumes on this test's scheduler, so a repository read must
+     * never park the test thread while the activity is open: keep the scheduler running instead.
+     */
+    private fun <T> stored(read: suspend () -> T): T {
+        val result = CoroutineScope(Dispatchers.IO).async { read() }
+        compose.waitUntil(15_000) { result.isCompleted }
+        return runBlocking { result.await() }
+    }
+    private fun waitForTag(tag:String,timeout:Long=15_000) =
+        compose.waitUntil(timeout) {compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
+    private fun waitForMoves(count:String) = compose.waitUntil(15_000) {
+        compose.onAllNodes(hasTestTag("stat-moves") and hasContentDescription(count)).fetchSemanticsNodes().isNotEmpty()
     }
 }

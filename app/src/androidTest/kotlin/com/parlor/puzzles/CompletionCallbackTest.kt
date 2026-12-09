@@ -40,11 +40,21 @@ class CompletionCallbackTest {
         compose.mainClock.autoAdvance = false
         val saved = runBlocking { app.progress.move(level, attempt.id, level.reference.last(), 10) }
         assertTrue(requireNotNull(saved).completed)
+        // The durable completion reaches the screen first; from that frame the results wait one 520 ms beat.
+        compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(hasTestTag("stat-moves") and hasContentDescription("${level.reference.size} moves")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.mainClock.advanceTimeBy(80)
         compose.onNodeWithTag("piece-A").assertExists()
+        compose.onNodeWithTag("play-results").assertDoesNotExist()
         assertEquals(0, callbacks)
         compose.mainClock.advanceTimeBy(400)
-        compose.onNodeWithText("A clear way through.").assertExists()
+        compose.onNodeWithTag("play-results").assertDoesNotExist()
+        assertEquals(0, callbacks)
+        compose.mainClock.advanceTimeBy(160)
+        compose.onNodeWithTag("play-results").assertExists()
+        compose.onNodeWithText("Perfect!").assertExists()
         assertEquals(1, callbacks)
         compose.mainClock.advanceTimeBy(400)
         assertEquals(1, callbacks)

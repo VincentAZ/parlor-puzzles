@@ -20,19 +20,19 @@ class LevelSelectionNavigationTest {
         runBlocking { app.settings.update { it.copy(onboarded = true) } }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15_000) { compose.onAllNodesWithText("Find your next puzzle").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-puzzle-TRAFFIC_JAM").fetchSemanticsNodes().isNotEmpty() }
                 val before = runBlocking { Triple(app.progress.bests.first(), app.progress.player.first(), app.progress.history.first()) }
-                compose.onNodeWithText("Find your next puzzle").performScrollTo().performClick()
-                compose.onNodeWithTag("level-difficulty").performClick()
-                compose.onNodeWithTag("level-jump-EXPERT").performScrollTo().performClick()
+                compose.onNodeWithTag("home-puzzle-TRAFFIC_JAM").performScrollTo().performClick()
+                // The last Expert level is the bottom of the one scrolling grid; scroll down to it.
                 compose.onNodeWithTag("level-list").performScrollToNode(hasTestTag("level-${last.id}"))
                 compose.onNodeWithTag("level-${last.id}").assertIsDisplayed()
                 compose.onAllNodesWithText("Explore Pro").assertCountEquals(0)
                 scenario.recreate()
-                compose.waitUntil { compose.onAllNodesWithTag("level-${last.id}").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("level-${last.id}").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("level-${last.id}").assertIsDisplayed()
-                compose.onNodeWithText("Back").performClick()
-                compose.onNodeWithText("Find your next puzzle").assertExists()
+                compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithTag("home-puzzle-TRAFFIC_JAM").assertExists()
+                compose.onNodeWithTag("home-hero").assertExists()
                 assertEquals(before, runBlocking { Triple(app.progress.bests.first(), app.progress.player.first(), app.progress.history.first()) })
             }
         } finally { runBlocking { app.settings.replace(settings) } }

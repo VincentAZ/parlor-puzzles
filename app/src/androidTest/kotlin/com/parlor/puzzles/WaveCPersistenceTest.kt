@@ -61,7 +61,6 @@ class WaveCPersistenceTest {
         val level=catalog.levels.single {it.id=="knight-024"}
         schedule=DailySchedule(listOf(ScheduleEpoch(99,date,listOf(LevelRef(level.id,level.revision)))))
         repository.configure(catalog,schedule)
-        try {repository.startOrResume(level);fail("Expert campaign is Pro")} catch(_:AccessDenied) {}
         val daily=repository.startDaily()
         repository.move(level,daily.attempt.id,level.reference.first(),300)
         repository.undo(level,daily.attempt.id,100)
@@ -74,7 +73,10 @@ class WaveCPersistenceTest {
         assertEquals(2,repository.dailies.first().single().record.best!!.stars)
         assertTrue(repository.bests.first().isEmpty())
         assertTrue("knight-closed-eight" in repository.player.first().profile.achievements)
-        try {repository.startOrResume(level);fail("Daily does not grant campaign access")} catch(_:AccessDenied) {}
+        // Every feature is free now, so the expert campaign level opens too, and the daily result gave it no progress.
+        val campaign=repository.startOrResume(level)
+        assertEquals(AttemptMode.CAMPAIGN,campaign.mode);assertEquals(level.initial,campaign.board)
+        assertEquals(0,campaign.backtracks);assertTrue(repository.bests.first().isEmpty())
     }
 
     @Test fun fourthEpochIncludesAllTwelveFamiliesAndPreservesEarlierDates() {

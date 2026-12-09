@@ -34,16 +34,17 @@ class BackupScreenTest {
         assertEquals(1, confirms); assertEquals(1, cancels)
     }
 
-    @Test fun freeOwnershipGatesNewFilesButKeepsExistingRecoveryAvailable() {
-        var pro = 0; var recovery = 0
+    /** The free edition: saving, importing and recovery never depend on ownership. */
+    @Test fun backupFilesAndRecoveryNeedNoOwnership() {
+        var pro = 0; var recovery = 0; var exports = 0; var imports = 0
         compose.setContent { ParlorTheme {
-            BackupScreen(BackupUiState(canRecover = true), false, onBack = {}, onPro = { pro++ }, onExport = {}, onImport = {},
+            BackupScreen(BackupUiState(canRecover = true), false, onBack = {}, onPro = { pro++ }, onExport = { exports++ }, onImport = { imports++ },
                 onRecovery = { recovery++ }, onConfirm = {}, onDiscard = {})
         } }
-        compose.onNodeWithText("Save a backup file").assertDoesNotExist()
-        compose.onNodeWithText("Choose a backup file").assertDoesNotExist()
-        compose.onNodeWithText("Explore Pro").performScrollTo().performClick()
+        compose.onNodeWithText("Explore Pro").assertDoesNotExist()
+        compose.onNodeWithText("Save a backup file").performScrollTo().performClick()
+        compose.onNodeWithText("Choose a backup file").performScrollTo().performClick()
         compose.onNodeWithText("Review previous progress").performScrollTo().performClick()
-        assertEquals(1, pro); assertEquals(1, recovery)
+        assertEquals(0, pro); assertEquals(1, exports); assertEquals(1, imports); assertEquals(1, recovery)
     }
 }

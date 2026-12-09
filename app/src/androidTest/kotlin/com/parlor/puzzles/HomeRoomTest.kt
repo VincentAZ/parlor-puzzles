@@ -14,6 +14,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,25 +33,46 @@ class HomeRoomTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(NativeCompactDisplayRule()).around(compose)
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val catalog by lazy { runBlocking { ContentRepository(context).load() } }
+    private val names = mapOf(Puzzle.TRAFFIC_JAM to "Traffic Jam", Puzzle.HANOI to "Tower of Hanoi", Puzzle.SLIDING_TILES to "Sliding Tiles",
+        Puzzle.BLOCK_ESCAPE to "Block Escape", Puzzle.BOX_PUSHER to "Box Pusher", Puzzle.SWITCH_GRID to "Switch Grid",
+        Puzzle.PEG_SOLITAIRE to "Peg Solitaire", Puzzle.QUEENS to "Queens", Puzzle.KNIGHTS_TOUR to "Knight’s Tour",
+        Puzzle.WATER_JUGS to "Water Jugs", Puzzle.CROSSINGS to "Crossings", Puzzle.PANCAKE_FLIP to "Pancake Flip")
+    /** Play order, written out here so the hero button is checked against the rule and not against the app's own helper. */
+    private fun playOrder() = Puzzle.entries.flatMap { puzzle ->
+        catalog.levels.filter { it.puzzle == puzzle }.sortedWith(compareBy({ it.tier }, { it.order }))
+    }
 
     @Test fun bothLayoutsKeepAllCollectionsReachableAtNativeLargeTextWithCampaignOnlyProgress() {
         var simple by mutableStateOf(false)
         var rtl by mutableStateOf(false)
         var bests by mutableStateOf(emptyList<LevelBest>())
+        var resume by mutableStateOf<Attempt?>(null)
         val chosen = mutableListOf<Puzzle>()
-        var daily = 0; var progress = 0
+        val played = mutableListOf<String>()
+        var daily = 0
         compose.setContent { ParlorTheme { Surface {
             CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
-                    PuzzleRoom(catalog, bests, simple, { chosen += it }, { daily++ }, { progress++ })
+                    HomeContent(catalog, bests, resume, emptyList(), "2026-09-28", simple, onPlay = { played += it.id },
+                        onResumeDaily = { fail("No daily attempt is in progress") }, onPuzzle = { chosen += it }, onDaily = { daily++ })
                 }
             }
         } } }
-        fun assertSummary(tag: String, value: String) {
-            compose.onNode(hasText(value) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
-                .performScrollTo().assertIsDisplayed()
+        val puzzles = catalog.levels.map { it.puzzle }.distinct()
+        assertEquals(Puzzle.entries.toSet(), puzzles.toSet())
+        fun assertSolved(puzzle: Puzzle, done: Int) {
+            val total = catalog.levels.count { it.puzzle == puzzle }
+            compose.onNodeWithTag("home-puzzle-$puzzle").performScrollTo().assertIsDisplayed()
+                .assertContentDescriptionEquals("${names.getValue(puzzle)}. $done of $total solved")
+            compose.onNodeWithTag("home-progress-$puzzle", useUnmergedTree = true).assertIsDisplayed()
         }
-        assertSummary("home-progress", "0 of 56 solved")
+        fun play(label: String): String {
+            compose.onNodeWithTag("home-play").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+                .assertTextEquals(label).performClick()
+            return played.last()
+        }
+        puzzles.forEach { assertSolved(it, 0) }
+        assertEquals(playOrder().first().id, play("Play"))
         val traffic = catalog.levels.filter { it.puzzle == Puzzle.TRAFFIC_JAM }
         val queen = catalog.levels.first { it.puzzle == Puzzle.QUEENS }
         val one = LevelBest(traffic.first().id, 1, 100, 100_000, 30, "2026-09-28")
@@ -58,39 +80,58 @@ class HomeRoomTest {
             bests = listOf(one, one.copy(stars = 3, points = 350), // Duplicate deliveries still count one level.
                 one.copy(levelId = traffic.last().id), one.copy(levelId = queen.id), one.copy(levelId = "uninstalled-content"))
         }
-        assertSummary("home-progress", "3 of 56 solved")
-        assertSummary("home-progress-TRAFFIC_JAM", "2 of 12 solved")
-        assertSummary("home-progress-QUEENS", "1 of 4 solved")
+        // Three catalog levels are solved; the stray row for content that is not installed adds to no shelf.
+        puzzles.forEach { assertSolved(it, when (it) { Puzzle.TRAFFIC_JAM -> 2; Puzzle.QUEENS -> 1; else -> 0 }) }
+        val next = playOrder().first { it.id !in setOf(traffic.first().id, traffic.last().id, queen.id) }
         for (plain in listOf(false, true)) {
             compose.runOnIdle { simple = plain; rtl = plain }
-            compose.onNodeWithText("Find your next puzzle").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
-            assertEquals(Puzzle.TRAFFIC_JAM, chosen.last())
+            assertEquals(next.id, play("Play"))
             if (plain) compose.onNodeWithTag("home-room-scene", useUnmergedTree = true).assertDoesNotExist()
             else compose.onNodeWithTag("home-room-scene", useUnmergedTree = true).assertExists()
-            catalog.levels.map { it.puzzle }.distinct().filter { it != Puzzle.TRAFFIC_JAM }.forEach { puzzle ->
+            val window = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            puzzles.forEach { puzzle ->
                 val card = compose.onNodeWithTag("home-puzzle-$puzzle")
-                card.performScrollTo().assertIsDisplayed().assertWidthIsAtLeast(250.dp).assertHeightIsAtLeast(48.dp).performClick()
+                // Two cards share a shelf on a 320 dp phone; each stays a comfortable target inside the window.
+                card.performScrollTo().assertIsDisplayed().assertWidthIsAtLeast(120.dp).assertHeightIsAtLeast(48.dp).performClick()
                 assertEquals(puzzle, chosen.last())
-                // All native text is allowed to wrap, including long titles at 200%.
-                compose.onAllNodes(hasAnyAncestor(hasTestTag("home-puzzle-$puzzle")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
-                    .fetchSemanticsNodes().forEach { node ->
-                        val layouts = mutableListOf<TextLayoutResult>()
-                        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-                        if (layouts.any { it.hasVisualOverflow }) capture("home-overflow.png")
-                        if (rtl) layouts.forEach { assertEquals("English fallback must retain word/number order", ResolvedTextDirection.Ltr, it.getParagraphDirection(0)) }
-                        assertTrue("Overflow in $puzzle: " + layouts.map { "${it.layoutInput.text.text} size=${it.size} width=${it.didOverflowWidth} height=${it.didOverflowHeight} lines=${it.lineCount}" }, layouts.none { it.hasVisualOverflow })
-                    }
+                val bounds = card.fetchSemanticsNode().boundsInRoot
+                assertTrue("$puzzle leaves the window: $bounds in $window", bounds.left >= window.left && bounds.right <= window.right)
+                val art = hasTestTag("home-object-$puzzle") and hasAnyAncestor(hasTestTag("home-puzzle-$puzzle"))
+                if (plain) compose.onNode(art, useUnmergedTree = true).assertDoesNotExist()
+                else compose.onNode(art, useUnmergedTree = true).assertExists()
             }
             assertEquals(12, chosen.takeLast(12).toSet().size)
+            // Overflow is judged on what is drawn: no line may be wider than the text node, and no text may be cut off at the
+            // bottom. (TextLayoutResult.didOverflowWidth alone misreports the letter-spaced hero eyebrow, which a screenshot
+            // shows whole: its paragraph is laid out at the full column width while the node wraps the text.) One-line texts
+            // the design ellipsizes on purpose (the Daily card's teaser) are allowed to end in "…", since their semantics keep
+            // the full text; anything cut off without an ellipsis is a failure.
+            fun ellipsized(layout: TextLayoutResult) = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+            fun clipped(layout: TextLayoutResult) = (layout.didOverflowHeight && !ellipsized(layout)) ||
+                (0 until layout.lineCount).any { line -> layout.getLineRight(line) - layout.getLineLeft(line) > layout.size.width + 1f }
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+                .fetchSemanticsNodes().forEach { node ->
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+                    if (layouts.any(::clipped)) capture("home-overflow.png")
+                    if (rtl) layouts.forEach { assertEquals("English fallback must retain word/number order", ResolvedTextDirection.Ltr, it.getParagraphDirection(0)) }
+                    assertTrue("Overflow: " + layouts.map { layout -> "${layout.layoutInput.text.text} size=${layout.size} lines=" +
+                        (0 until layout.lineCount).map { layout.getLineRight(it) - layout.getLineLeft(it) } + " height=${layout.didOverflowHeight} ellipsized=${ellipsized(layout)}" },
+                        layouts.none(::clipped))
+                }
             compose.onNodeWithTag("home-puzzle-QUEENS").performScrollTo()
             capture("home-${if (plain) "simple-rtl" else "room"}-compact-200.png")
-            compose.onNodeWithText("Daily Challenge").performScrollTo().performClick()
-            compose.onNodeWithText("Progress").performScrollTo().performClick()
+            compose.onNodeWithTag("home-daily").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         }
-        assertEquals(2, daily); assertEquals(2, progress)
-        compose.runOnIdle { bests = emptyList() }
-        assertSummary("home-progress", "0 of 56 solved")
-        assertSummary("home-progress-TRAFFIC_JAM", "0 of 12 solved")
+        assertEquals(2, daily)
+        // An unfinished attempt takes over the hero button and opens its own level.
+        val hanoi = catalog.levels.first { it.puzzle == Puzzle.HANOI }
+        compose.runOnIdle { resume = Attempt.start("home-resume", hanoi) }
+        assertEquals(hanoi.id, play("Continue"))
+        compose.runOnIdle { resume = null; bests = emptyList() }
+        assertSolved(Puzzle.TRAFFIC_JAM, 0)
+        assertSolved(Puzzle.QUEENS, 0)
+        assertEquals(playOrder().first().id, play("Play"))
     }
 
     private fun capture(name: String) {

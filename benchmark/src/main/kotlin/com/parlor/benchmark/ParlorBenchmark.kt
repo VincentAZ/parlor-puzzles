@@ -35,7 +35,7 @@ class ParlorBenchmark {
         setupBlock = { pressHome() },
     ) {
         startActivityAndWait()
-        check(device.wait(Until.hasObject(By.text("Find your next puzzle")), 10_000))
+        check(device.wait(Until.hasObject(By.text("All puzzles")), 10_000))
     }
 
     @Test fun trafficMovesAndUndoFrames() = benchmark.measureRepeated(
@@ -47,30 +47,26 @@ class ParlorBenchmark {
             device.executeShellCommand("pm clear $target")
             startActivityAndWait()
             onboard()
-            clickText("Find your next puzzle")
-            clickText("Level 1")
-            click(By.descStartsWith("Piece A,"))
-            click(By.descStartsWith("Piece B,"))
-            click(By.desc("Move piece B to row 4"))
-            click(By.descStartsWith("Piece A,"))
-            click(By.desc("Slide piece A through the exit"))
-            clickText("Begin a puzzle")
+            // The big button opens the first level; its lesson can be skipped.
+            clickText("Play")
+            clickText("Skip")
             check(device.wait(Until.hasObject(By.descStartsWith("Piece C,")), 10_000))
         },
     ) {
         repeat(6) {
-            click(By.descStartsWith("Piece C,"))
-            click(By.desc("Move piece C to column 3"))
-            clickText("Undo")
+            // Pieces are dragged: slide C one square to the left, then take it back.
+            val piece = requireNotNull(device.wait(Until.findObject(By.descStartsWith("Piece C,")), 10_000)) { "Missing piece C" }
+            val bounds = piece.visibleBounds
+            device.swipe(bounds.centerX(), bounds.centerY(), bounds.centerX() - bounds.width() / 2, bounds.centerY(), 12)
+            device.waitForIdle()
+            click(By.desc("Undo"))
         }
-        check(device.wait(Until.hasObject(By.text("12 moves")), 10_000)) { "Move/undo loop did not commit all actions" }
+        check(device.wait(Until.hasObject(By.desc("12 moves")), 10_000)) { "Move/undo loop did not commit all actions" }
     }
 
+    /** There are no onboarding pages any more: a first launch opens on Home. */
     private fun onboard() {
-        clickText("Continue")
-        clickText("Continue")
-        clickText("Step inside")
-        check(device.wait(Until.hasObject(By.text("Find your next puzzle")), 10_000))
+        check(device.wait(Until.hasObject(By.text("All puzzles")), 10_000))
     }
     private fun clickText(text: String) {
         if (!device.wait(Until.hasObject(By.text(text)), 3_000)) {

@@ -23,14 +23,19 @@ fun puzzleTitle(puzzle: Puzzle): String = stringResource(when (puzzle) {
 
 @Composable
 internal fun puzzleGoal(board: BoardState): String = when (board) {
-    is PegBoard -> com.parlor.core.game.pegGeometry(board.layout).let {stringResource(R.string.play_pegs_goal,board.goal/it.width+1,board.goal%it.width+1)}
-    is QueensBoard -> stringResource(R.string.play_queens_goal,board.side)
-    is KnightBoard -> stringResource(if(board.closed) R.string.play_knight_closed_goal else R.string.play_knight_open_goal)
-    is CrossingBoard -> stringResource(R.string.play_crossings_goal)
-    is TilesBoard -> stringResource(R.string.play_tiles_goal)
-    is BlockEscapeBoard -> stringResource(R.string.play_blocks_goal, board.targetId, board.exitColumn + 1, board.exitColumn + 2)
+    is PegBoard -> stringResource(R.string.play_pegs_goal)
+    is QueensBoard -> stringResource(R.string.play_queens_goal, board.side)
+    is KnightBoard -> stringResource(if (board.closed) R.string.play_knight_closed_goal else R.string.play_knight_open_goal)
+    is CrossingBoard -> stringResource(when (board.scenario) {
+        CrossingScenario.FOOD_FERRY -> R.string.play_food_rules
+        CrossingScenario.MISSIONARIES -> R.string.play_mission_rules
+        CrossingScenario.COUPLES -> R.string.play_couple_rules
+        CrossingScenario.BRIDGE -> R.string.play_bridge_rules
+    })
+    is TilesBoard -> stringResource(if (board.art == TileArt.NUMBERS) R.string.play_tiles_goal else R.string.play_tiles_picture_goal)
+    is BlockEscapeBoard -> stringResource(R.string.play_blocks_goal)
     is BoxPusherBoard -> stringResource(R.string.play_boxes_goal)
-    is HanoiBoard -> stringResource(R.string.play_hanoi_goal, board.goalPeg + 1)
+    is HanoiBoard -> stringResource(R.string.play_hanoi_goal)
     is SwitchBoard -> stringResource(R.string.play_switch_goal)
     is JugsBoard -> board.targetJug?.let { pluralStringResource(R.plurals.play_jugs_goal_specific, board.target, board.target, it + 1) }
         ?: pluralStringResource(R.plurals.play_jugs_goal, board.target, board.target)
@@ -74,6 +79,14 @@ internal fun scoredCount(level: LevelDefinition, count: Int): String = when(leve
     ScoringUnit.SCENARIO_MINUTES -> stringResource(R.string.play_scored_minutes,count)
     ScoringUnit.TIME, ScoringUnit.TIME_AND_BACKTRACKS -> stringResource(R.string.play_actions_count,count)
     else -> pluralStringResource(if(level.scoringUnit==ScoringUnit.PUSHES) R.plurals.play_pushes_count else R.plurals.play_moves_count,count,count)
+}
+
+/** The three-star target as a short aside for the results card. */
+@Composable
+internal fun goalShort(level: LevelDefinition): String = when (level.scoringUnit) {
+    ScoringUnit.SCENARIO_MINUTES -> stringResource(R.string.play_goal_minutes, level.par)
+    ScoringUnit.TIME, ScoringUnit.TIME_AND_BACKTRACKS -> stringResource(R.string.play_goal_seconds, level.targetTimeMs / 1000)
+    else -> stringResource(R.string.play_goal_count, level.par)
 }
 
 @Composable

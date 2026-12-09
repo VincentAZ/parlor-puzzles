@@ -34,7 +34,8 @@ class SettingsScreenTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(compact).around(compose)
     private val catalog by lazy { runBlocking { ContentRepository(context).load() } }
     private val confirm = hasText("Reset progress") and hasClickAction()
-    private val allowance = "Daily scoring allowances are not renewed."
+    // The last paragraph of the reset explanation (it was "Daily scoring allowances are not renewed." before the free edition).
+    private val allowance = "All puzzles remain available for free."
     private val failure = "Progress could not be reset. Nothing was changed. Please try again."
 
     @Composable private fun Screen(settings: PlayerSettings = PlayerSettings(onboarded = true),
@@ -45,7 +46,7 @@ class SettingsScreenTest {
                 { flowOf(HistoryPage()) }, "2026-09-28", false, false, {}, {}, reset, update, {}, {}, {})
         } }
     }
-    private fun openSettings() = compose.onNodeWithText("Settings").performScrollTo().performClick()
+    private fun openSettings() = compose.onNodeWithTag("home-settings").assertContentDescriptionEquals("Settings").performClick()
     private fun openReset(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
     private fun capture(name: String) {
         compose.waitForIdle(); SystemClock.sleep(400)
@@ -140,7 +141,8 @@ class SettingsScreenTest {
                 assertEquals(bestsBefore.filter { it.levelId == hanoi.id }, repo.bests.first())
                 assertEquals(historyBefore.filter { it.levelId == hanoi.id }, repo.history.first())
                 assertNull(repo.dailies.first().single().record.best)
-                assertEquals(DailyEligibility.REWARDED, repo.startDaily().attempt.dailyEligibility)
+                // Every repeat Daily is a free scored retry now; PRO is its saved name (see DailyRules.eligibility).
+                assertEquals(DailyEligibility.PRO, repo.startDaily().attempt.dailyEligibility)
             }
             openReset("Reset all progress"); compose.onNode(confirm).performClick()
             compose.waitUntil { compose.onAllNodesWithText("Reset all progress?").fetchSemanticsNodes().isEmpty() }
@@ -157,7 +159,7 @@ class SettingsScreenTest {
         } finally { db.close() }
     }
 
-    @Test fun labelledRtlAudioControlsPersistIndependentVolumeAndExplainDisabledMusic() {
+    @Test fun labelledRtlSoundControlPersistsVolumeAndNoMusicControlIsOffered() {
         val app = context.applicationContext as ParlorApplication
         val saved = runBlocking { app.settings.settings.first() }
         val initial = saved.copy(onboarded = true, sfxVolume = .65f, musicVolume = 0f)
@@ -176,13 +178,12 @@ class SettingsScreenTest {
             sfx.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
             compose.waitUntil { runBlocking { app.settings.settings.first().sfxVolume } == .25f }
             sfx.assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(.25f, 0f..1f))
-            val music = compose.onNodeWithContentDescription("Music")
-            music.performScrollTo().assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "No music included. Enjoy a quiet room."))
-            compose.onNodeWithText("No music included. Enjoy a quiet room.").performScrollTo().assertIsDisplayed()
+            // The disabled Music slider was removed on purpose: no music ships, so no control is offered.
+            compose.onNodeWithContentDescription("Music").assertDoesNotExist()
+            compose.onNodeWithText("Your device’s silent mode is respected.").performScrollTo().assertIsDisplayed()
             capture("settings-audio-rtl-compact-200.png")
             assertEquals(initial.copy(sfxVolume = .25f), runBlocking { app.settings.settings.first() })
-            compose.onNodeWithText("Back").performScrollTo().performClick(); openSettings()
+            compose.onNodeWithContentDescription("Back").assertHeightIsAtLeast(48.dp).performClick(); openSettings()
             sfx.performScrollTo().assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(.25f, 0f..1f))
         } finally { runBlocking { app.settings.replace(saved) } }
     }

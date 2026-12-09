@@ -3,8 +3,14 @@
 
 Requires adb on PATH and the isolated 1080x2280 development emulator.
 --reset clears only com.parlor.puzzles.debug test data.
+
+Superseded in 0.3.0: this script drives the earlier select-and-confirm controls, which no
+longer exist. The same journeys now run as instrumented tests with the touch controls
+(WaveAPlayLoopTest, WaveBPlayLoopTest, WaveCPlayLoopTest); tools/device_smoke.py remains
+the quick emulator check.
 """
 import argparse
+import sys
 import hashlib
 import json
 import time
@@ -35,6 +41,7 @@ def crossing(passengers, right=False):
 
 
 def main():
+    sys.exit('Superseded in 0.3.0: run the instrumented play-loop tests or tools/device_smoke.py instead.')
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reset', action='store_true')
     options=parser.parse_args()

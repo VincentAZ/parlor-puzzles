@@ -1,13 +1,11 @@
 package com.parlor.puzzles
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
@@ -28,80 +26,119 @@ class RtlCompactBoardTest {
     private val compose = createComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(NativeCompactDisplayRule()).around(compose)
 
-    @Test fun everyExpertFamilyKeepsLargeTargetsAndItsSpatialOrder() {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ParlorApplication
-        val levels = runBlocking { app.content.load() }.levels.groupBy { it.puzzle }.values.map { it.last { level -> level.tier == Tier.EXPERT } }
-        var level by mutableStateOf(levels.first())
-        var viewport by mutableStateOf(Viewport())
+    /** Boards fill their parent: the whole screen inside the system bars and a 16 dp margin. */
+    private fun host(board: () -> BoardState, onMove: (Move) -> Unit) {
         compose.setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            ParlorTheme { Surface { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                PuzzleBoard(level.initial, viewport, true, { viewport = it }, {})
+            ParlorTheme { Surface { Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).testTag("board-space")) {
+                PuzzleBoard(board(), true, onMove)
             } } }
         } }
+    }
+    /** A control that is on screen and inside the space the board was given. */
+    private fun target(tag: String): SemanticsNodeInteraction {
+        val space = compose.onNodeWithTag("board-space").fetchSemanticsNode().boundsInRoot
+        val node = compose.onNodeWithTag(tag).assertIsDisplayed()
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        assertTrue("$tag stays inside the board's space", bounds.left >= space.left - .5f && bounds.top >= space.top - .5f &&
+            bounds.right <= space.right + .5f && bounds.bottom <= space.bottom + .5f)
+        return node
+    }
+
+    @Test fun everyExpertFamilyShowsWholeAndKeepsItsSpatialOrder() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ParlorApplication
+        val levels = runBlocking { app.content.load() }.levels.groupBy { it.puzzle }.values.map { it.last { level -> level.tier == Tier.EXPERT } }
+        assertEquals(Puzzle.entries.toSet(), levels.map { it.puzzle }.toSet())
+        var level by mutableStateOf(levels.first())
+        host({ level.initial }) {}
         for (item in levels) {
-            compose.runOnIdle { level = item; viewport = Viewport() }
-            val pair = when (item.puzzle) {
-                Puzzle.TRAFFIC_JAM -> "piece-A" to null
-                Puzzle.HANOI -> "hanoi-peg-0" to "hanoi-peg-1"
-                Puzzle.SWITCH_GRID -> "switch-cell-0" to "switch-cell-1"
-                Puzzle.WATER_JUGS -> "jug-0" to "jug-1"
-                Puzzle.PANCAKE_FLIP -> "flip-confirm" to null
-                Puzzle.SLIDING_TILES -> (item.initial as TilesBoard).let { "tile-${it.tiles[0]}" to "tile-${it.tiles[1]}" }
-                Puzzle.BLOCK_ESCAPE -> "block-cell-0" to "block-cell-1"
-                Puzzle.BOX_PUSHER -> "worker-UP" to null
-                Puzzle.PEG_SOLITAIRE -> {
-                    val board = item.initial as PegBoard
-                    val holes = pegGeometry(board.layout).holes.sorted()
-                    val width = pegGeometry(board.layout).width
-                    val first = holes.first { it + 1 in holes && it / width == (it + 1) / width && it % width < 2 }
-                    compose.runOnIdle { viewport = Viewport(row = first / width) }
-                    "peg-$first" to "peg-${first + 1}"
+            compose.runOnIdle { level = item }
+            // Every control of the family, so that "whole" means the far corner as much as the first cell.
+            val all: List<String>
+            // Two controls whose model order is left-to-right; it must stay so under an RTL interface.
+            val pair: Pair<String, String>?
+            when (val state = item.initial) {
+                is TrafficJamBoard -> {
+                    all = state.pieces.map { "piece-${it.id}" }
+                    pair = state.pieces.firstNotNullOfOrNull { a -> state.pieces.firstOrNull { b -> a.x + (if (a.axis == Axis.HORIZONTAL) a.length else 1) <= b.x }
+                        ?.let { b -> "piece-${a.id}" to "piece-${b.id}" } }
                 }
-                Puzzle.QUEENS -> "queen-0" to "queen-1"
-                Puzzle.KNIGHTS_TOUR -> "knight-0" to "knight-1"
-                Puzzle.CROSSINGS -> "actor-${(item.initial as CrossingBoard).actors.first().id}" to null
+                is HanoiBoard -> { all = state.pegs.indices.map { "hanoi-peg-$it" }; pair = "hanoi-peg-0" to "hanoi-peg-1" }
+                is SwitchBoard -> { all = state.lights.indices.map { "switch-cell-$it" }; pair = "switch-cell-0" to "switch-cell-1" }
+                is JugsBoard -> {
+                    all = state.capacities.indices.flatMap { listOf("jug-$it", "jug-fill-$it", "jug-empty-$it") }
+                    pair = "jug-0" to "jug-1"
+                }
+                is PancakeBoard -> { all = state.stack.indices.map { "flip-${it + 1}" }; pair = null }
+                is TilesBoard -> {
+                    all = state.tiles.filter { it != 0 }.map { "tile-$it" }
+                    // The gap has no node, so take the first two neighbouring tiles of one row.
+                    val left = state.tiles.indices.first { it % state.side < state.side - 1 && state.tiles[it] != 0 && state.tiles[it + 1] != 0 }
+                    pair = "tile-${state.tiles[left]}" to "tile-${state.tiles[left + 1]}"
+                }
+                is BlockEscapeBoard -> {
+                    all = state.blocks.map { "block-${it.id}" }
+                    pair = state.blocks.firstNotNullOfOrNull { a -> state.blocks.firstOrNull { b -> a.x + a.width <= b.x }?.let { b -> "block-${a.id}" to "block-${b.id}" } }
+                }
+                is BoxPusherBoard -> {
+                    all = state.floor.map { "box-cell-$it" }
+                    val left = state.floor.first { it + 1 in state.floor && it / state.width == (it + 1) / state.width }
+                    pair = "box-cell-$left" to "box-cell-${left + 1}"
+                }
+                is PegBoard -> {
+                    val geometry = pegGeometry(state.layout)
+                    all = geometry.holes.map { "peg-$it" }
+                    val left = geometry.holes.sorted().first { it + 1 in geometry.holes && it / geometry.width == (it + 1) / geometry.width }
+                    pair = "peg-$left" to "peg-${left + 1}"
+                }
+                is QueensBoard -> { all = (0 until state.side * state.side).map { "queen-$it" }; pair = "queen-0" to "queen-1" }
+                is KnightBoard -> { all = (0 until state.side * state.side).map { "knight-$it" }; pair = "knight-0" to "knight-1" }
+                is CrossingBoard -> {
+                    all = state.actors.map { "actor-${it.id}" } + "cross-confirm"
+                    pair = "actor-${state.actors[0].id}" to "actor-${state.actors[1].id}"
+                }
             }
-            val target = compose.onNodeWithTag(pair.first).performScrollTo().assertIsDisplayed()
-                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-            pair.second?.let {
-                val next = compose.onNodeWithTag(it).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            assertTrue("${item.puzzle}: the board has controls", all.isNotEmpty())
+            for (tag in all) target(tag)
+            if (item.puzzle != Puzzle.PANCAKE_FLIP) assertNotNull("${item.puzzle}: a left-to-right pair exists", pair)
+            pair?.let { (first, second) ->
                 assertTrue("${item.puzzle}: column order matches the model",
-                    target.fetchSemanticsNode().boundsInRoot.right <= next.fetchSemanticsNode().boundsInRoot.left + 1f)
+                    target(first).fetchSemanticsNode().boundsInRoot.right <= target(second).fetchSemanticsNode().boundsInRoot.left + 1f)
             }
+            compose.onAllNodes(hasScrollAction()).assertCountEquals(0)
             captureTabletScreen(compose, "rtl-${item.puzzle.name.lowercase()}-compact-200.png")
         }
     }
 
-    @Test fun overviewAndPanReachTheSameCellsWithoutChangingTheBoard() {
+    @Test fun wholeEightByEightBoardsReachTheirFarCornersWithoutPanningOrChangingTheBoard() {
         var board by mutableStateOf<BoardState>(SwitchBoard(8, List(64) { it == 63 }))
-        var viewport by mutableStateOf(Viewport())
-        var moves = 0
-        compose.setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            ParlorTheme { Surface { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                PuzzleBoard(board, viewport, true, { viewport = it }, { moves++ })
-            } } }
-        } }
+        val moves = mutableListOf<Move>()
+        host({ board }) { moves += it }
         for (kind in listOf("switch", "queens")) {
-            if (kind == "queens") compose.runOnIdle { board = QueensBoard(8, emptyList()); viewport = Viewport(selectedId = "fixture") }
+            if (kind == "queens") compose.runOnIdle { board = QueensBoard(8, emptyList()) }
             val before = board
-            compose.onNodeWithContentDescription("View right").performScrollTo().performClick()
-            compose.runOnIdle { assertEquals(1, viewport.column); assertEquals(0, viewport.row) }
-            val overview = compose.onNodeWithTag("$kind-overview").performScrollTo()
-            overview.performTouchInput { click(bottomRight - Offset(2f, 2f)) }
-            compose.runOnIdle {
-                assertEquals(5, viewport.column)
-                assertEquals(if (kind == "switch") 5 else 4, viewport.row)
-                assertEquals(before, board); assertEquals(0, moves)
-                if (kind == "queens") assertEquals("fixture", viewport.selectedId)
-            }
             val prefix = if (kind == "switch") "switch-cell" else "queen"
-            val index = viewport.row * 8 + viewport.column
-            val left = compose.onNodeWithTag("$prefix-$index").assertIsDisplayed().assertWidthIsAtLeast(48.dp)
-            val right = compose.onNodeWithTag("$prefix-${index + 1}").assertIsDisplayed()
-            assertTrue(left.fetchSemanticsNode().boundsInRoot.right <= right.fetchSemanticsNode().boundsInRoot.left + 1f)
-            compose.onNodeWithContentDescription("View left").performScrollTo().performClick()
-            compose.runOnIdle { assertEquals(4, viewport.column); assertEquals(before, board); assertEquals(0, moves) }
-            captureTabletScreen(compose, "rtl-$kind-pan-compact-200.png")
+            // The overview, magnifier and pan arrows are gone: all sixty-four squares are laid out at once.
+            for (name in listOf("View left", "View right", "View up", "View down", "Magnify board", "Show whole board"))
+                compose.onNodeWithContentDescription(name).assertDoesNotExist()
+            compose.onNodeWithTag("$kind-overview").assertDoesNotExist()
+            compose.onAllNodes(hasScrollAction()).assertCountEquals(0)
+            for (index in 0 until 64) target("$prefix-$index")
+            val first = compose.onNodeWithTag("$prefix-0").fetchSemanticsNode().boundsInRoot
+            val cell = first.width
+            for (index in listOf(7, 56, 63)) {
+                val bounds = compose.onNodeWithTag("$prefix-$index").fetchSemanticsNode().boundsInRoot
+                assertEquals("$kind $index: columns run left to right", first.left + index % 8 * cell, bounds.left, 2f)
+                assertEquals("$kind $index: rows run top to bottom", first.top + index / 8 * cell, bounds.top, 2f)
+            }
+            // Looking at the far corner changes nothing; touching it makes exactly that square's move.
+            compose.runOnIdle { assertEquals(before, board); assertTrue(moves.isEmpty()) }
+            target("$prefix-63").performClick()
+            compose.runOnIdle {
+                assertEquals(listOf(if (kind == "switch") Toggle(63) else PlaceQueen(63)), moves)
+                assertEquals(before, board)
+                moves.clear()
+            }
+            captureTabletScreen(compose, "rtl-$kind-whole-compact-200.png")
         }
     }
 }

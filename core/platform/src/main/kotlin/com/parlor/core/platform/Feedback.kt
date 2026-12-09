@@ -52,9 +52,18 @@ class Feedback(context: Context) : AutoCloseable {
             val volume = settings.sfxVolume.coerceIn(0f, 1f)
             pool.play(sound, volume, volume, 1, 0, 1f)
         }
-        if (settings.haptics) view?.performHapticFeedback(
-            if (cue == Cue.ILLEGAL) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CLOCK_TICK,
-        )
+        if (settings.haptics && view != null) {
+            // The richer constants arrived in Android 11; older devices fall back to the plain tick.
+            val modern = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+            val effect = when (cue) {
+                Cue.ILLEGAL -> if (modern) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+                Cue.PICKUP -> if (modern) HapticFeedbackConstants.GESTURE_START else HapticFeedbackConstants.CLOCK_TICK
+                Cue.COMPLETE -> if (modern) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
+                Cue.PLACE, Cue.SLIDE -> HapticFeedbackConstants.KEYBOARD_TAP
+                else -> HapticFeedbackConstants.CLOCK_TICK
+            }
+            view.performHapticFeedback(effect)
+        }
     }
     override fun close() = pool.release()
 }

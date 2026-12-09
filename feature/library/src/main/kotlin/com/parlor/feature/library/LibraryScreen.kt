@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.text.font.FontWeight
+import com.parlor.core.design.*
 import com.parlor.core.data.*
 import com.parlor.core.model.*
 import com.parlor.core.progress.*
@@ -61,10 +63,8 @@ fun LibraryScreen(catalog: Catalog, bests: List<LevelBest>, resume: Attempt?, pl
     LaunchedEffect(screen, today) { if (screen == "daily") onDailyRetry() }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = screen != "home") { back() }
-    if (!settings.onboarded) {
-        Onboarding { updateSettings { it.copy(onboarded = true) } }
-        return
-    }
+    // No reading before playing: the first launch opens straight onto the shelf.
+    LaunchedEffect(settings.onboarded) { if (!settings.onboarded) updateSettings { it.copy(onboarded = true) } }
     if (screen == "privacy") {
         PrivacyScreen(onBack = ::back)
         return
@@ -81,85 +81,64 @@ fun LibraryScreen(catalog: Catalog, bests: List<LevelBest>, resume: Attempt?, pl
         }
         return
     }
+    val colors = LocalGameColors.current
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-        .padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            if (screen != "home") TextButton(onClick = { back() }) { Text(stringResource(R.string.library_back)) }
-            else Text(stringResource(R.string.library_brand), style = MaterialTheme.typography.headlineMedium)
-            if (screen == "home") TextButton(onClick = { navigate("settings") }) { Text(stringResource(R.string.library_settings)) }
+        when (screen) {
+            "home" -> MenuHeader(stringResource(R.string.library_brand), null) {
+                val stars = bests.sumOf { it.stars }
+                Row(Modifier.testTag("home-progress").semantics(mergeDescendants = true) {
+                    contentDescription = "$stars / ${catalog.levels.size * 3}"
+                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    StarRow(1, total = 1, size = 20.dp)
+                    Text("$stars", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black), modifier = Modifier.clearAndSetSemantics {})
+                }
+                Spacer(Modifier.width(2.dp))
+                GameIconButton(GameIcon.STATS, stringResource(R.string.library_stats), { navigate("stats") }, Modifier.testTag("home-stats"))
+                GameIconButton(GameIcon.SETTINGS, stringResource(R.string.library_settings), { navigate("settings") }, Modifier.testTag("home-settings"))
+            }
+            "daily" -> MenuHeader(stringResource(R.string.library_daily), ::back)
+            else -> MenuHeader(stringResource(R.string.library_settings), ::back)
         }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+        .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         when (screen) {
             "home" -> {
                 rewardRecovery()
-                Text(stringResource(R.string.library_tagline), style = MaterialTheme.typography.headlineLarge.copy(textDirection = TextDirection.Content))
-                Text(stringResource(R.string.library_welcome_body), style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (resume != null && (resume.mode != AttemptMode.DAILY || DailyRules.withinHistory(requireNotNull(resume.challengeDate), today, player.ledger.latestResetDate))) {
-                    val resumeLevel = catalog.levels.find { it.id == resume.levelId }
-                    FilledTonalButton(onClick = {
-                        if (resume.mode == AttemptMode.DAILY) onDaily(requireNotNull(resume.challengeDate))
-                        else resumeLevel?.let(onPlay)
-                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(R.string.library_resume))
-                            val daily=resume.mode==AttemptMode.DAILY
-                            val label=if(daily) displayDate(requireNotNull(resume.challengeDate)) else puzzleName(resumeLevel?.puzzle?:Puzzle.TRAFFIC_JAM)
-                            val timed=resumeLevel?.scoringUnit in listOf(ScoringUnit.TIME,ScoringUnit.TIME_AND_BACKTRACKS)
-                            val resource=when(resumeLevel?.scoringUnit) {
-                                ScoringUnit.SCENARIO_MINUTES->if(daily) R.string.library_resume_daily_minutes else R.string.library_resume_minutes
-                                ScoringUnit.TIME,ScoringUnit.TIME_AND_BACKTRACKS->if(daily) R.string.library_resume_daily_seconds else R.string.library_resume_seconds
-                                ScoringUnit.PUSHES->if(daily) R.string.library_resume_daily_pushes else R.string.library_resume_pushes
-                                else->if(daily) R.string.library_resume_daily else R.string.library_resume_puzzle
-                            }
-                            Text(stringResource(resource,label,if(timed) resume.activeTimeMs/1000 else resume.scoredMoves),style=MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content))
-                        }
-                    }
+                val resumable = resume?.takeIf {
+                    it.mode != AttemptMode.DAILY || DailyRules.withinHistory(requireNotNull(it.challengeDate), today, player.ledger.latestResetDate)
                 }
-                PuzzleRoom(catalog, bests, settings.accessibleHome,
-                    onPuzzle = { collection = it; navigate("levels") },
-                    onDaily = { navigate("daily") }, onProgress = { navigate("stats") })
+                HomeContent(catalog, bests, resumable, dailies, today, settings.accessibleHome, onPlay, onDaily,
+                    onPuzzle = { collection = it; navigate("levels") }, onDaily = { navigate("daily") })
             }
             "daily" -> DailyContent(dailies, today, player.ledger, true, dailyError, onDaily, onDailyRetry, onRewardDaily)
             "settings" -> {
                 rewardRecovery()
-                Text(stringResource(R.string.library_settings_title), style = MaterialTheme.typography.headlineLarge)
-                SettingToggle(stringResource(R.string.library_show_timer), stringResource(R.string.library_timer_detail), settings.showTimer) { value -> updateSettings { it.copy(showTimer = value) } }
-                SettingToggle(stringResource(R.string.library_reduce_motion), stringResource(R.string.library_motion_detail), settings.reduceMotion) { value -> updateSettings { it.copy(reduceMotion = value) } }
-                SettingToggle(stringResource(R.string.library_haptics), stringResource(R.string.library_haptics_detail), settings.haptics) { value -> updateSettings { it.copy(haptics = value) } }
-                val sfxLabel = stringResource(R.string.library_sfx_volume)
-                val musicLabel = stringResource(R.string.library_music_volume)
-                val musicUnavailable = stringResource(R.string.library_music_unavailable)
-                Text(sfxLabel, style = MaterialTheme.typography.titleMedium)
-                SettingSlider(sfxLabel, settings.sfxVolume, { value -> updateSettings { it.copy(sfxVolume = value) } })
-                Text(stringResource(R.string.library_silent_mode))
-                Text(musicLabel, style = MaterialTheme.typography.titleMedium)
-                SettingSlider(musicLabel, 0f, {}, unavailable = musicUnavailable)
-                Text(musicUnavailable)
-                SettingToggle(stringResource(R.string.library_simple_home), stringResource(R.string.library_simple_home_detail), settings.accessibleHome) { value -> updateSettings { it.copy(accessibleHome = value) } }
-                onThemes?.let { open -> OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.library_themes))
-                } }
-                onBackup?.let { open -> OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.library_backup))
-                } }
-                onReminders?.let { open -> OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.library_reminders))
-                } }
-                onPhotos?.let { open -> OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.library_photos))
-                } }
-                OutlinedButton(onClick = { navigate("privacy") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.library_privacy_policy))
+                SettingsGroup {
+                    val sfxLabel = stringResource(R.string.library_sfx_volume)
+                    Text(sfxLabel, style = MaterialTheme.typography.titleMedium)
+                    SettingSlider(sfxLabel, settings.sfxVolume, { value -> updateSettings { it.copy(sfxVolume = value) } })
+                    Text(stringResource(R.string.library_silent_mode), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    SettingToggle(stringResource(R.string.library_haptics), stringResource(R.string.library_haptics_detail), settings.haptics) { value -> updateSettings { it.copy(haptics = value) } }
                 }
-                HorizontalDivider()
-                Text(stringResource(R.string.library_reset_heading), style = MaterialTheme.typography.titleLarge)
-                catalog.levels.map { it.puzzle }.distinct().forEach { puzzle ->
-                    TextButton(onClick = { resetError = false; reset = puzzle.name }) { Text(stringResource(R.string.library_reset_puzzle, puzzleName(puzzle))) }
+                SettingsGroup {
+                    SettingToggle(stringResource(R.string.library_show_timer), stringResource(R.string.library_timer_detail), settings.showTimer) { value -> updateSettings { it.copy(showTimer = value) } }
+                    SettingToggle(stringResource(R.string.library_reduce_motion), stringResource(R.string.library_motion_detail), settings.reduceMotion) { value -> updateSettings { it.copy(reduceMotion = value) } }
+                    SettingToggle(stringResource(R.string.library_simple_home), stringResource(R.string.library_simple_home_detail), settings.accessibleHome) { value -> updateSettings { it.copy(accessibleHome = value) } }
                 }
-                OutlinedButton(onClick = { resetError = false; reset = "all" }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.library_reset_all)) }
+                onThemes?.let { open -> GameButton(stringResource(R.string.library_themes), open, Modifier.fillMaxWidth().testTag("settings-themes"), style = GameButtonStyle.SECONDARY, icon = GameIcon.PALETTE, height = 52.dp) }
+                onReminders?.let { open -> GameButton(stringResource(R.string.library_reminders), open, Modifier.fillMaxWidth().testTag("settings-reminders"), style = GameButtonStyle.SECONDARY, icon = GameIcon.CALENDAR, height = 52.dp) }
+                onBackup?.let { open -> GameButton(stringResource(R.string.library_backup), open, Modifier.fillMaxWidth().testTag("settings-backup"), style = GameButtonStyle.SECONDARY, height = 52.dp) }
+                onPhotos?.let { open -> GameButton(stringResource(R.string.library_photos), open, Modifier.fillMaxWidth().testTag("settings-photos"), style = GameButtonStyle.SECONDARY, icon = GameIcon.PHOTO, height = 52.dp) }
+                GameButton(stringResource(R.string.library_privacy_policy), { navigate("privacy") }, Modifier.fillMaxWidth().testTag("settings-privacy"), style = GameButtonStyle.SECONDARY, height = 52.dp)
+                SettingsGroup {
+                    Text(stringResource(R.string.library_reset_heading), style = MaterialTheme.typography.titleLarge)
+                    catalog.levels.map { it.puzzle }.distinct().forEach { puzzle ->
+                        TextButton(onClick = { resetError = false; reset = puzzle.name }) { Text(stringResource(R.string.library_reset_puzzle, puzzleName(puzzle))) }
+                    }
+                    OutlinedButton(onClick = { resetError = false; reset = "all" }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.library_reset_all)) }
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
     }
     }
     if (reset != null) {
@@ -210,6 +189,14 @@ private fun SettingSlider(label: String, value: Float, onChange: (Float) -> Unit
             thumbSize = DpSize(4.dp, 48.dp)) })
 }
 
+/** Related settings share one raised card. */
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    val colors = LocalGameColors.current
+    Column(Modifier.fillMaxWidth().gameCard(colors, 22.dp, 5.dp).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 21.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+}
+
 @Composable
 private fun SettingToggle(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -220,18 +207,3 @@ private fun SettingToggle(title: String, body: String, checked: Boolean, onChang
 
 @Composable
 internal fun tierName(tier: Tier): String = stringResource(when (tier) { Tier.EASY -> R.string.library_easy; Tier.MEDIUM -> R.string.library_medium; Tier.HARD -> R.string.library_hard; Tier.EXPERT -> R.string.library_expert })
-
-@Composable
-private fun Onboarding(onDone: () -> Unit) {
-    var step by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Text(stringResource(R.string.library_brand), style = MaterialTheme.typography.headlineMedium)
-        RoomIllustration(Modifier.fillMaxWidth().height(200.dp))
-        Text(stringResource(when (step) { 0 -> R.string.library_onboarding_1_title; 1 -> R.string.library_onboarding_2_title; else -> R.string.library_onboarding_3_title }), style = MaterialTheme.typography.headlineLarge)
-        Text(stringResource(when (step) { 0 -> R.string.library_onboarding_1_body; 1 -> R.string.library_onboarding_2_body; else -> R.string.library_onboarding_3_body }), style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(R.string.library_onboarding_step, step + 1, 3), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { if (step < 2) step++ else onDone() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(stringResource(if (step == 2) R.string.library_begin else R.string.library_continue_label))
-        }
-    }
-}
