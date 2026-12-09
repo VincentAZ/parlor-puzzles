@@ -113,3 +113,29 @@ compared byte-for-byte with `docs/privacy.html`.
 
 Play app ID: `4973544480472398976`.
 [Publishing overview](https://play.google.com/console/u/0/developers/8105003511787020834/app/4973544480472398976/publishing).
+
+### Google Play submission — 0.3.0
+
+- On December 9, 2026, uploaded the existing signed `app-release.aab` from
+  release commit `0ddeb9d` for Parlor Puzzles (`com.parlor.puzzles`), Play app
+  ID `4973544480472398976`. The owner confirmed the developer account shown as
+  **serpico.ai** (`8105003511787020834`).
+- Verified the bundle SHA-256 before upload:
+  `8678a8856a863c9dc7e2c287a28697ba4d8fee50ea82f9d9ef592b1016bc0830`.
+  The upload certificate SHA-256 matched
+  `4ed11366591e02c3bc0ac071a79216bb08981b5de0861767b8ee4e7a2ce186e6`.
+- Play reported **4 (0.3.0)** with a **ReTrace mapping file** attached. The
+  mapping uploaded inside the bundle matched `app/build/outputs/mapping/release/mapping.txt`
+  byte for byte. Play estimated **2.31 MB** for new installs and reported one
+  non-blocking warning about missing native debug symbols.
+- Saved production release `0.3.0` for a full rollout with the en-US notes from
+  `fastlane/metadata/android/en-US/changelogs/4.txt`. Verified all eight phone
+  screenshots in the en-US listing preview, in order: `1_home.png`,
+  `2_traffic.png`, `3_solved.png`, `4_levels.png`, `5_hanoi.png`,
+  `6_crossings.png`, `7_switch.png`, `8_jugs.png`.
+- Publishing overview listed exactly two changes: **Start full rollout** for
+  production release `0.3.0` and **Change Phone screenshots** for the en-US
+  default store listing. After submission, Play confirmed **2 changes sent for
+  review** and showed **Changes in review**, **Managed publishing off**, and
+  **Last published on November 29, 2026**. The overview also showed **Running
+  quick checks for commonly found issues** with **Up to 14 minutes remaining**.
